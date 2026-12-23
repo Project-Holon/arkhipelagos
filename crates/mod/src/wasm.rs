@@ -51,6 +51,9 @@ extern "C" {
     fn ap_send(json: *const u8, size: u32) -> i32;
     fn ap_read(out: *mut u8, size: u32) -> i32;
     fn tracker_set(text: *const u8, size: u32) -> i32;
+    fn popup(title: *const u8, text: *const u8, icon: u32) -> i32;
+    fn setting_show(key: *const u8, text: *const u8) -> i32;
+    fn setting_set_text(key: *const u8, text: *const u8) -> i32;
 }
 
 // event kinds (sdk/api/v6/eidos_wasm.h)
@@ -63,6 +66,7 @@ const EVENT_SCRIPT_DONE: u32 = 114;
 const EVENT_STARTER_CHOICES: u32 = 121;
 const EVENT_WORLD: u32 = 124;
 const EVENT_AP: u32 = 125;
+const EVENT_SETTING_BUTTON: u32 = 128;
 const EVENT_BATTLE_END: u32 = 80;
 const EVENT_DEX_REGISTER: u32 = 112;
 const CONTINUE: i32 = 0;
@@ -108,6 +112,13 @@ struct ApEvent {
     kind: u32,
     size: u32,
     ticket: u32,
+}
+
+/// `setting.button` (BwSettingButton)
+#[repr(C)]
+struct SettingButton {
+    h: Event,
+    key: [u8; 64],
 }
 
 #[repr(C)]
@@ -303,6 +314,18 @@ impl Host for Eidos {
     fn tracker_set(&mut self, text: &str) -> bool {
         unsafe { tracker_set(text.as_ptr(), text.len() as u32) == 0 }
     }
+    fn popup(&mut self, title: &str, text: &str) -> bool {
+        let (t, x) = (cstr(title), cstr(text));
+        unsafe { popup(t.as_ptr(), x.as_ptr(), 0) == 0 }
+    }
+    fn setting_show(&mut self, key: &str, text: &str) {
+        let (k, t) = (cstr(key), cstr(text));
+        unsafe { setting_show(k.as_ptr(), t.as_ptr()) };
+    }
+    fn setting_clear(&mut self, key: &str) {
+        let (k, t) = (cstr(key), cstr(""));
+        unsafe { setting_set_text(k.as_ptr(), t.as_ptr()) };
+    }
 }
 
 thread_local! {
@@ -430,10 +453,9 @@ extern "C" fn on_world(e: *mut WorldEvent) -> i32 {
     let (kind, size) = unsafe { ((*e).kind, (*e).size) };
     let mut body = vec![0u8; size as usize];
     let n = unsafe { world_read(body.as_mut_ptr(), size) };
-    if n >= 0 {
-        body.truncate(n as usize);
-        with_mod(|m, h| m.on_world(h, kind, &body));
-    }
+    // CLOSED has no bytes: eidos up to 0.3.0 answers -1 for it
+    body.truncate(n.max(0) as usize);
+    with_mod(|m, h| m.on_world(h, kind, &body));
     CONTINUE
 }
 
@@ -457,13 +479,23 @@ extern "C" fn on_ap(e: *mut ApEvent) -> i32 {
     CONTINUE
 }
 
+/// `setting.button`: the Archipelago tab's Connect row.
+extern "C" fn on_setting_button(e: *mut SettingButton) -> i32 {
+    let key = unsafe { (*e).key };
+    let n = key.iter().position(|&b| b == 0).unwrap_or(key.len());
+    if &key[..n] == crate::ap::CONNECT_KEY.as_bytes() {
+        with_mod(|m, h| m.ap_connect_button(h));
+    }
+    CONTINUE
+}
+
 extern "C" fn on_tick() {
     with_mod(|m, h| m.tick(h));
 }
 
 #[no_mangle]
 pub extern "C" fn eidos_mod_start() -> i32 {
-    let binds: [(u32, u32, &str); 11] = [
+    let binds: [(u32, u32, &str); 12] = [
         (EVENT_GAME_NEW, on_game_new as *const () as usize as u32, "game.new"),
         (EVENT_SAVE_LOAD, on_save_load as *const () as usize as u32, "save.load"),
         (EVENT_SAVE_BEGIN, on_save_begin as *const () as usize as u32, "save.begin"),
@@ -475,6 +507,7 @@ pub extern "C" fn eidos_mod_start() -> i32 {
         (EVENT_DEX_REGISTER, on_dex_register as *const () as usize as u32, "dex.register"),
         (EVENT_BATTLE_END, on_battle_end as *const () as usize as u32, "battle.end"),
         (EVENT_AP, on_ap as *const () as usize as u32, "ap"),
+        (EVENT_SETTING_BUTTON, on_setting_button as *const () as usize as u32, "setting.button"),
     ];
     // a bind that fails is logged and the others still work
     let mut failed = Vec::new();

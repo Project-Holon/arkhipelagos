@@ -88,6 +88,7 @@
   "share.found_for": "Hai trovato {buf:0}\nper {buf:1}!\\c",
   "share.received": "{buf:1} ti ha mandato\n{buf:0}!\\c",
   "share.received_many": "Ci sono strumenti di altri\ngiocatori che ti aspettano.\\c",
+  "share.received_count": "Hai ricevuto {buf:1} strumenti\nda altri giocatori!\\c",
   "share.offline": "Non sei connesso.\nLo strumento verrà inviato dopo.\\c",
   "goal.reached": "Hai raggiunto il tuo obiettivo!\\c\nGli altri forse stanno ancora giocando.\\c",
   "goal.all": "Tutti hanno raggiunto il loro obiettivo.\nIl mondo è completo!\\c",

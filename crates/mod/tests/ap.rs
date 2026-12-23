@@ -37,6 +37,9 @@ struct Fake {
     link_ok: bool,
     sent: Vec<Value>,
     log: Vec<String>,
+    popups: Vec<(String, String)>,
+    settings: BTreeMap<String, String>,
+    status: String,
 }
 
 impl Fake {
@@ -118,6 +121,19 @@ impl Host for Fake {
     fn mode_code(&mut self) -> Option<String> {
         Some(self.mode_code.clone())
     }
+    fn popup(&mut self, title: &str, text: &str) -> bool {
+        self.popups.push((title.into(), text.into()));
+        true
+    }
+    fn setting_text(&mut self, key: &str) -> Option<String> {
+        self.settings.get(key).cloned()
+    }
+    fn setting_clear(&mut self, key: &str) {
+        self.settings.remove(key);
+    }
+    fn setting_show(&mut self, _key: &str, text: &str) {
+        self.status = text.into();
+    }
     fn ap_link(&mut self, room: &str, slot: &str, password: &str) -> bool {
         self.links.push((room.into(), slot.into(), password.into()));
         self.link_ok
@@ -188,7 +204,7 @@ fn a_new_game_links_and_connects() {
     assert_eq!(c["game"], "Pokemon Black (arkhipelagos)");
     assert_eq!(c["name"], "Ash");
     assert_eq!(c["password"], "");
-    assert_eq!(c["items_handling"], 1);
+    assert_eq!(c["items_handling"], 5, "others' items and the starting items");
     assert_eq!(c["slot_data"], true);
     assert_eq!(c["tags"], json!([]));
     assert_eq!(c["version"]["class"], "Version");
@@ -224,12 +240,12 @@ fn a_new_game_links_and_connects() {
     assert_eq!(g.labels.len(), 6);
     assert!(h.files.contains_key("ap-35931773795037525048-1-names.json"));
 
-    // a PrintJSON is logged as text
+    let shown = show_all(&mut m, &mut h);
+    // a PrintJSON is logged with names
     msg(&mut m, &mut h, PRINT_JSON);
-    assert!(h.log.iter().any(|l| l.contains("room: 1 sent 3 to 2 (67536)")), "{:?}", h.log);
+    assert!(h.log.iter().any(|l| l.contains("room: Ash sent an item to Quest (Opelucid")), "{:?}", h.log);
 
     // the lines: both received items, from Quest
-    let shown = show_all(&mut m, &mut h);
     assert_eq!(shown.len(), 2, "{shown:?}");
     assert!(shown.iter().all(|s| s.starts_with("Quest sent you")), "{shown:?}");
     assert!(h.scripts.iter().all(|&s| s == LINE_SCRIPT));
@@ -427,4 +443,173 @@ fn a_data_package_that_ends_the_link_is_not_asked_again() {
     msg(&mut m, &mut h, CONNECTED);
     msg(&mut m, &mut h, LOCATION_INFO);
     assert_eq!(h.sent_cmds("GetDataPackage").len(), 1, "APQuest not asked again");
+}
+
+fn last_popup(m: &mut Mod, h: &mut Fake) -> String {
+    m.tick(h);
+    h.popups.pop().map(|p| p.1).unwrap_or_default()
+}
+
+fn refuse(m: &mut Mod, h: &mut Fake, why: &str) {
+    msg(m, h, ROOM_INFO);
+    msg(m, h, &json!([{"cmd": "ConnectionRefused", "errors": [why]}]).to_string());
+}
+
+#[test]
+fn a_wrong_slot_is_shown_and_can_be_put_right() {
+    let mut h = Fake { mode_code: "ap 127.0.0.1:38281 Ahs -".into(), ..Fake::new() };
+    let mut m = Mod::default();
+    m.new_game(&mut h, 1);
+    refuse(&mut m, &mut h, "InvalidSlot");
+    assert_eq!(last_popup(&mut m, &mut h), "Save, then Settings > Archipelago on the title menu.");
+    assert_eq!(h.status, "Wrong slot name");
+    // the introduction hides the first one: again each minute, with no new link
+    let (shown, links) = (h.popups.len(), h.links.len());
+    for _ in 0..ap::LINK_FRAMES + 2 {
+        m.tick(&mut h);
+    }
+    assert_eq!((h.popups.len(), h.links.len()), (shown + 2, links));
+    // Settings > Archipelago: the right name, then Connect
+    h.settings.insert(ap::SLOT_KEY.into(), "Ash".into());
+    m.ap_connect_button(&mut h);
+    assert_eq!(h.links.last().unwrap().1, "Ash");
+    refuse(&mut m, &mut h, "InvalidPassword");
+    last_popup(&mut m, &mut h);
+    assert_eq!(h.popups.pop().unwrap().1, "Wrong room password.");
+    h.settings.insert(ap::PASS_KEY.into(), "hunter2".into());
+    h.settings.insert(ap::ROOM_KEY.into(), "40000".into());
+    m.ap_connect_button(&mut h);
+    assert_eq!(h.links.last().unwrap(), &("127.0.0.1:40000".to_string(), "Ash".to_string(), "hunter2".to_string()));
+    assert!(h.settings.is_empty(), "the rows are emptied");
+    msg(&mut m, &mut h, ROOM_INFO);
+    msg(&mut m, &mut h, CONNECTED);
+    assert_eq!(last_popup(&mut m, &mut h), "Connected as Ash.");
+    let room = m.game.as_ref().unwrap().state.ap.clone().unwrap();
+    assert_eq!((room.slot.as_str(), room.password.as_str()), ("Ash", "hunter2"), "kept in the save");
+    // connected: the slot stays the save's, a new port is taken and saved
+    h.settings.insert(ap::SLOT_KEY.into(), "Quest".into());
+    h.settings.insert(ap::ROOM_KEY.into(), "archipelago.gg:41000".into());
+    m.ap_connect_button(&mut h);
+    assert_eq!(h.links.last().unwrap(), &("archipelago.gg:41000".to_string(), "Ash".to_string(), "hunter2".to_string()));
+    msg(&mut m, &mut h, ROOM_INFO);
+    msg(&mut m, &mut h, CONNECTED);
+    assert_eq!(m.game.as_ref().unwrap().state.ap.as_ref().unwrap().room, "archipelago.gg:41000");
+}
+
+#[test]
+fn the_title_menus_change_is_used_by_the_save_continued_next() {
+    // a save that never connected: slot, room and password
+    let mut h = Fake { mode_code: "ap 127.0.0.1:38281 Ahs -".into(), ..Fake::new() };
+    let mut m = Mod::default();
+    m.new_game(&mut h, 1);
+    refuse(&mut m, &mut h, "InvalidSlot");
+    m.save(&mut h);
+    let mut h2 = Fake { state: h.state.clone(), ..Fake::new() };
+    let mut m2 = Mod::default();
+    m2.ap_connect_button(&mut h2);
+    assert_eq!(h2.status, "Nothing to change");
+    h2.settings.insert(ap::SLOT_KEY.into(), "Ash".into());
+    h2.settings.insert(ap::PASS_KEY.into(), "hunter2".into());
+    m2.ap_connect_button(&mut h2);
+    assert!(h2.links.is_empty() && h2.popups.is_empty());
+    assert_eq!(h2.status, "Ready. Continue your save.");
+    m2.save_load(&mut h2);
+    assert_eq!(h2.links, vec![("127.0.0.1:38281".to_string(), "Ash".to_string(), "hunter2".to_string())]);
+    msg(&mut m2, &mut h2, ROOM_INFO);
+    msg(&mut m2, &mut h2, CONNECTED);
+    m2.save(&mut h2);
+    // a save with a world: a new port, kept once the room took it
+    let mut h3 = Fake { state: h2.state.clone(), files: h2.files.clone(), ..Fake::new() };
+    let mut m3 = Mod::default();
+    h3.settings.insert(ap::ROOM_KEY.into(), "40000".into());
+    m3.ap_connect_button(&mut h3);
+    m3.save_load(&mut h3);
+    assert_eq!(h3.links.last().unwrap().0, "127.0.0.1:40000");
+    assert_eq!(m3.game.as_ref().unwrap().state.ap.as_ref().unwrap().room, "127.0.0.1:38281");
+    msg(&mut m3, &mut h3, ROOM_INFO);
+    msg(&mut m3, &mut h3, CONNECTED);
+    assert_eq!(m3.game.as_ref().unwrap().state.ap.as_ref().unwrap().room, "127.0.0.1:40000");
+}
+
+#[test]
+fn an_outage_is_shown_once_and_links_again() {
+    let (mut m, mut h) = connected();
+    m.tick(&mut h);
+    h.popups.clear();
+    let links = h.links.len();
+    for round in 0..3 {
+        m.on_ap(&mut h, ap::ERROR, b"ap-unreachable 127.0.0.1: no answer");
+        m.on_world(&mut h, arkh_mod::online::CLOSED, b"");
+        for _ in 0..=RETRY_FRAMES {
+            m.tick(&mut h);
+        }
+        assert_eq!(h.links.len(), links + round + 1);
+    }
+    assert_eq!(h.popups.len(), 1, "{:?}", h.popups);
+    msg(&mut m, &mut h, ROOM_INFO);
+    msg(&mut m, &mut h, CONNECTED);
+    assert_eq!(last_popup(&mut m, &mut h), "Connected as Ash.");
+    assert_eq!(h.status, "Connected");
+}
+
+#[test]
+fn a_link_with_no_answer_is_tried_again() {
+    let mut h = Fake::new();
+    let mut m = Mod::default();
+    m.new_game(&mut h, 1);
+    for _ in 0..ap::LINK_FRAMES + RETRY_FRAMES + 4 {
+        m.tick(&mut h);
+    }
+    assert_eq!(h.links.len(), 2);
+}
+
+#[test]
+fn a_game_begun_before_the_starting_items_keeps_its_handling() {
+    let (m, mut h) = connected();
+    m.save(&mut h);
+    let mut v: Value = serde_json::from_slice(h.state.as_ref().unwrap()).unwrap();
+    v["ap"].as_object_mut().unwrap().remove("handling");
+    let mut h2 = Fake { state: Some(v.to_string().into_bytes()), files: h.files.clone(), ..Fake::new() };
+    let mut m2 = Mod::default();
+    m2.save_load(&mut h2);
+    msg(&mut m2, &mut h2, ROOM_INFO);
+    assert_eq!(h2.sent_cmds("Connect")[0]["items_handling"], 1);
+}
+
+#[test]
+fn many_items_at_once_are_one_line() {
+    let (mut m, mut h) = connected();
+    show_all(&mut m, &mut h);
+    let items: Vec<Value> = (0..299).map(|k| json!({"item": 17, "location": k, "player": 2, "flags": 0})).collect();
+    msg(&mut m, &mut h, &json!([{"cmd": "ReceivedItems", "index": 2, "items": items}]).to_string());
+    let shown = show_all(&mut m, &mut h);
+    assert_eq!(shown, vec!["You received 299 itemsfrom other players!".to_string()]);
+    assert_eq!(h.items.len(), 2 + 299, "every one given");
+    // one from the server itself
+    msg(&mut m, &mut h, &json!([{"cmd": "ReceivedItems", "index": 301, "items": [{"item": 17, "location": -1, "player": 0, "flags": 0}]}]).to_string());
+    assert!(show_all(&mut m, &mut h)[0].starts_with("Archipelago sent you"));
+}
+
+#[test]
+fn hints_and_chat_are_shown_with_names() {
+    let (mut m, mut h) = connected();
+    m.tick(&mut h);
+    h.popups.clear();
+    let hint = |found: bool, to: u32, from: u32| {
+        json!([{"cmd": "PrintJSON", "type": "Hint", "receiving": to, "found": found,
+            "item": {"item": 265, "location": OWN_LOC, "player": from, "flags": 0},
+            "data": [{"text": "[Hint]: "}, {"text": to.to_string(), "type": "player_id"}, {"text": "'s "},
+                {"text": "265", "type": "item_id", "player": 1}, {"text": " is at "},
+                {"text": OWN_LOC.to_string(), "type": "location_id", "player": 1}, {"text": " in "},
+                {"text": from.to_string(), "type": "player_id"}, {"text": "'s World."}]}])
+        .to_string()
+    };
+    msg(&mut m, &mut h, &hint(false, 1, 1));
+    let t = last_popup(&mut m, &mut h);
+    assert!(t.starts_with("Ash's Wide Lens is at Route 1") && t.ends_with("in Ash's World."), "{t}");
+    msg(&mut m, &mut h, &hint(true, 1, 1));
+    msg(&mut m, &mut h, &hint(false, 2, 2));
+    assert_eq!(last_popup(&mut m, &mut h), "", "found, or for nobody here");
+    msg(&mut m, &mut h, r#"[{"cmd":"PrintJSON","type":"Chat","data":[{"text":"Quest: hello"}]}]"#);
+    assert_eq!(last_popup(&mut m, &mut h), "Quest: hello");
 }

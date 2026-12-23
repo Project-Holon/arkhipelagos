@@ -30,6 +30,7 @@ async function start(opts) {
     texts: [],
     scripts: [],
     trackers: [],
+    popups: [],
   };
   let mem;
   const str = (p) => {
@@ -86,6 +87,7 @@ async function start(opts) {
     player_name: () => 0, world_create: () => -1, world_owner: () => -1,
     dex_caught: () => 0,
     tracker_set: (p, size) => { s.trackers.push(new TextDecoder().decode(new Uint8Array(mem.buffer, p, size))); return 0; },
+    popup: (t, x) => { s.popups.push(str(x)); return 0; }, setting_show: () => 0, setting_set_text: () => 0,
     ap_link: (room, slot, pass, ticket) => { s.links.push([str(room), str(slot), str(pass)]); new DataView(mem.buffer).setUint32(ticket, 1, true); return 0; },
     ap_send: (p, size) => { s.sent.push(...JSON.parse(new TextDecoder().decode(new Uint8Array(mem.buffer, p, size)))); return 0; },
     ap_read: (out, size) => {
@@ -177,7 +179,7 @@ async function start(opts) {
   s.ap(0, "ok"); // LINKED
   s.ap(1, fixture("room_info.json"));
   const connect = s.sent.find((c) => c.cmd === "Connect");
-  if (!connect || connect.game !== "Pokemon Black (arkhipelagos)" || connect.name !== "Ash" || connect.items_handling !== 1 || connect.slot_data !== true) fail(`Connect ${JSON.stringify(connect)}`);
+  if (!connect || connect.game !== "Pokemon Black (arkhipelagos)" || connect.name !== "Ash" || connect.items_handling !== 5 || connect.slot_data !== true) fail(`Connect ${JSON.stringify(connect)}`);
   // Connected (a real slot_data) and the two items Quest found for Ash
   s.ap(1, fixture("connected.json"));
   if (!s.files["ap-35931773795037525048-1.json"]) fail("no world file");
@@ -215,5 +217,11 @@ async function start(opts) {
   // the goal (goal ghetsis: the first ending)
   s.fire(5, 8);
   if (!s.sent.some((c) => c.cmd === "StatusUpdate" && c.status === 30)) fail("no goal");
+  // the link ends: the event `world` CLOSED (124, kind 8) has no bytes and
+  // world_read answers -1; the mod links again after 30 seconds
+  s.fire(124, 24, (d, p) => { d.setUint32(p + 8, 8, true); d.setUint32(p + 12, 0, true); });
+  for (let k = 0; k <= 30 * 60; k++) s.frame();
+  if (s.links.length !== 2) fail(`links after the end: ${s.links.length}`);
+  if (!s.popups.some((t) => t.startsWith("Connection lost"))) fail(`popups ${JSON.stringify(s.popups)}`);
   console.log(`archipelago: linked, connected, ${scouts.locations.length} foreign items named, ${s.given.length} items received, a check and the goal sent`);
 }

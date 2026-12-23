@@ -18,11 +18,9 @@ class Goal(Choice):
 
 class SeasonControl(Choice):
     """vanilla: the season follows the calendar as in the game.
-    changeable: the four season items are in the item pool, and the logic
-    may ask for a season."""
+    Changing seasons comes in an update."""
     display_name = "Season control"
     option_vanilla = 0
-    option_changeable = 1
     default = 0
 
 

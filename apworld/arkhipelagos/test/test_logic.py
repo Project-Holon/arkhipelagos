@@ -81,7 +81,7 @@ class TestBlackVanilla(LogicMatches, WorldTestBase):
 
 class TestWhiteVanilla(LogicMatches, WorldTestBase):
     game = GAME_WHITE
-    options = {"goal": "champion", "season_control": "changeable",
+    options = {"goal": "champion", "season_control": "vanilla",
                "modify_logic": ["require_flash", "require_dowsing"]}
 
 
@@ -89,7 +89,7 @@ class TestWhiteRandom(LogicMatches, WorldTestBase):
     """arkhipelagos' tests/configs/all-random.json, player 2."""
     game = GAME_WHITE
     options = {
-        "season_control": "changeable",
+        "season_control": "vanilla",
         "species_sources": ["static", "evolutions", "form_change", "trainers", "trades"],
         "randomize_wild_pokemon": ["randomize", "type_themed_areas"],
         "randomize_static_pokemon": ["randomize", "similar_stats"],

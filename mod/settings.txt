@@ -22,9 +22,10 @@ option arkh.goal     choice "Goal"         Ghetsis|Champion     @solo,multiworld
 help arkh.goal "Champion is the post-game goal after defeating Ghetsis."
 yaml arkh.goal goal ghetsis|champion
 
-option arkh.seasons  choice "Seasons"      Vanilla|Changeable   @solo,multiworld,archipelago
-help arkh.seasons "Changeable: adds season items to the world so seasonal areas can be reached anytime."
-yaml arkh.seasons season_control vanilla|changeable
+# one choice until the mod can set the season
+option arkh.seasons  choice "Seasons"      Vanilla              @solo,multiworld,archipelago
+help arkh.seasons "Seasons follow the calendar. Changing them comes in an update."
+yaml arkh.seasons season_control vanilla
 
 heading "Pokemon"
 option arkh.wild     choice "Wild Pokemon" Off|Random|Similar   @solo,multiworld,archipelago
@@ -71,3 +72,14 @@ heading "Species"
 option arkh.types    choice "Types"        Off|Shuffled         @solo,multiworld,archipelago
 help arkh.types "All Pokemon of a species share the same randomized types."
 yaml arkh.types randomize_types []|[shuffle]
+
+tab "Archipelago"
+show   ap.status  "Status"
+option ap.room    text   "Room" 63 "" word
+help   ap.room "A new port, or host:port."
+option ap.slot    text   "Slot name" 16 ""
+help   ap.slot "Only before the first connection."
+option ap.pass    secret "Password" 32
+help   ap.pass "Empty: keep the current password."
+button ap.connect "Connect"
+help   ap.connect "Continue your save after this."

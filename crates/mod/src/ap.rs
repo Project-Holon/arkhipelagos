@@ -25,6 +25,10 @@
 //!   again on each connect.
 //! - When the link ends the mod links again every 30 seconds, unless the
 //!   room refused the slot or plays another seed.
+//! - Every failure is a pop-up, and the state is a row of the mod's
+//!   Archipelago tab in Settings. The tab takes another room address, slot
+//!   name (until the first connect) and password, and its Connect row links
+//!   with them.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -45,13 +49,30 @@ pub const GAME_BLACK: &str = "Pokemon Black (arkhipelagos)";
 pub const GAME_WHITE: &str = "Pokemon White (arkhipelagos)";
 /// slot_data's `format`
 pub const SLOT_FORMAT: &str = "arkhipelagos-slot/1";
-/// Archipelago's items_handling: items from other worlds only (this
-/// player's own items are given by the game's checks)
-pub const ITEMS_HANDLING: u32 = 0b001;
+/// Archipelago's items_handling: items from other worlds and the slot's
+/// starting items (this player's own items are given by the game's checks)
+pub const ITEMS_HANDLING: u32 = 0b101;
+/// The same for a game begun before arkhipelagos 0.1.5: the starting items
+/// come first in the server's list, so asking for them would move the index
+/// the save counts by.
+pub const ITEMS_HANDLING_OLD: u32 = 0b001;
 /// ClientStatus.CLIENT_GOAL
 pub const CLIENT_GOAL: u32 = 30;
 /// Frames between two link attempts (30 seconds).
 pub const RETRY_FRAMES: u32 = 30 * 60;
+/// Frames a link may take to connect before it counts as ended (a minute).
+pub const LINK_FRAMES: u32 = 60 * 60;
+/// While the game has no world, a failure is shown again every so many tries.
+const TELL_AGAIN: u32 = 10;
+/// The title of the client's pop-ups.
+pub const TITLE: &str = "Archipelago";
+/// The rows of the mod's Archipelago tab (mod/settings.txt).
+pub const STATUS_KEY: &str = "ap.status";
+pub const ROOM_KEY: &str = "ap.room";
+pub const SLOT_KEY: &str = "ap.slot";
+pub const PASS_KEY: &str = "ap.pass";
+pub const CONNECT_KEY: &str = "ap.connect";
+const FIX_IT: &str = "Save, then Settings > Archipelago on the title menu.";
 /// The longest item name a line shows (the text box is narrow).
 pub const LABEL_MAX: usize = 20;
 
@@ -71,6 +92,9 @@ pub struct Room {
     /// the Archipelago slot number, once connected
     #[serde(default)]
     pub player: u32,
+    /// the items_handling this game was begun with (0: before 0.1.5)
+    #[serde(default)]
+    pub handling: u32,
 }
 
 /// Read eidos's `mode_code` line: `ap <host:port> <slot> <password>`. The
@@ -85,6 +109,7 @@ pub fn parse_code(line: &str) -> Option<Room> {
         room: words[1].to_string(),
         slot: words[2..words.len() - 1].join(" "),
         password: if password == "-" { String::new() } else { password.to_string() },
+        handling: ITEMS_HANDLING,
         ..Default::default()
     })
 }
@@ -128,6 +153,14 @@ fn world_file(seed: &str, player: u32) -> String {
     format!("ap-{seed}-{player}.json")
 }
 
+/// What the Archipelago tab's rows ask for (empty: as it is).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Change {
+    pub room: String,
+    pub slot: String,
+    pub password: String,
+}
+
 /// The client: the room and the link's state.
 pub struct Client {
     pub room: Room,
@@ -143,6 +176,12 @@ pub struct Client {
     /// games whose data package ended the link (too big for the bridge):
     /// not asked again this run
     pub skip: BTreeSet<String>,
+    /// this outage was shown; the tries since then
+    pub told: bool,
+    pub tries: u32,
+    /// why the room refused a game that has no world yet: shown each minute,
+    /// as the first time is often in the introduction
+    pub refusal: String,
 }
 
 impl Client {
@@ -156,6 +195,9 @@ impl Client {
             asking: VecDeque::new(),
             asked: None,
             skip: BTreeSet::new(),
+            told: false,
+            tries: 0,
+            refusal: String::new(),
         }
     }
 }
@@ -176,11 +218,6 @@ pub fn label_text(s: &str, max: usize) -> String {
         t.push_str("...");
         t
     }
-}
-
-/// The text of a PrintJSON (its parts' texts).
-pub fn print_text(cmd: &Value) -> String {
-    cmd["data"].as_array().map(|d| d.iter().filter_map(|p| p["text"].as_str()).collect()).unwrap_or_default()
 }
 
 impl Game {
@@ -225,6 +262,7 @@ impl Mod {
             }
         }
         self.ap = Some(Client::new(room));
+        self.ap_take_change();
         self.ap_link(host);
     }
 
@@ -233,23 +271,143 @@ impl Mod {
         // a link of an earlier game, or a world session, may still be open
         // on the port's connection: metaxy refuses a second L on it
         host.world_leave();
+        c.tries += 1;
         if host.ap_link(&c.room.room, &c.room.slot, &c.room.password) {
             c.phase = Phase::Linking;
+            c.retry = LINK_FRAMES;
+            host.setting_show(STATUS_KEY, "Connecting");
         } else {
             host.log("arkhipelagos: the Archipelago link was not opened (no relay?); trying again later");
             c.phase = Phase::Waiting;
             c.retry = RETRY_FRAMES;
+            self.ap_tell(host, "No connection to the relay", "No connection to the relay. Trying again.");
+        }
+    }
+
+    /// Show a failure: the tab's Status, and a pop-up the first time of an
+    /// outage (again now and then while the game has no world: it would be
+    /// played unrandomised).
+    fn ap_tell(&mut self, host: &mut dyn Host, status: &str, text: &str) {
+        host.setting_show(STATUS_KEY, status);
+        let bare = self.game.is_none();
+        let Some(c) = self.ap.as_mut() else { return };
+        if c.told && !(bare && c.tries >= TELL_AGAIN) {
+            return;
+        }
+        c.told = true;
+        c.tries = 0;
+        self.say(TITLE, text.to_string());
+    }
+
+    /// An error of the link: "<reason> <text>" (metaxy SPEC, section 33).
+    pub fn ap_error(&mut self, host: &mut dyn Host, text: &str) {
+        host.log(&format!("arkhipelagos: Archipelago link: {text}"));
+        let room = self.ap.as_ref().map(|c| c.room.room.clone()).unwrap_or_default();
+        match text.split_whitespace().next().unwrap_or("") {
+            "ap-unreachable" => self.ap_tell(host, "Room not reachable", &format!("Can't reach {}. Trying again.", label_text(&room, 60))),
+            "unavailable" => self.ap_tell(host, "Not available on this relay", "This relay does not connect to Archipelago."),
+            "busy" => self.ap_tell(host, "Relay busy", "The relay is busy. Trying again."),
+            _ => self.ap_tell(host, "Connection lost", "Connection lost. Your checks are kept. Trying again."),
+        }
+    }
+
+    /// The room does not take this game: no more tries until the player
+    /// changes something in the Archipelago tab.
+    fn ap_refused(&mut self, host: &mut dyn Host, status: &str, text: &str) {
+        host.setting_show(STATUS_KEY, status);
+        if let Some(c) = self.ap.as_mut() {
+            c.phase = Phase::Stopped;
+            c.retry = LINK_FRAMES;
+            c.refusal = text.to_string();
+        }
+        self.say(TITLE, text.to_string());
+    }
+
+    /// The Archipelago tab's Connect, with what the tab's rows hold (an
+    /// empty row keeps what the game has).  eidos shows a mod's tab on the
+    /// title menu only: the rows wait for the save that is continued next.
+    pub fn ap_connect_button(&mut self, host: &mut dyn Host) {
+        let mut take = |key: &str| {
+            let t = host.setting_text(key).unwrap_or_default().trim().to_string();
+            host.setting_clear(key);
+            t
+        };
+        let change = Change { room: take(ROOM_KEY), slot: take(SLOT_KEY), password: take(PASS_KEY) };
+        if self.ap.is_none() {
+            if change == Change::default() {
+                host.setting_show(STATUS_KEY, "Nothing to change");
+            } else {
+                self.pending = Some(change);
+                host.setting_show(STATUS_KEY, "Ready. Continue your save.");
+            }
+            return;
+        }
+        self.pending = Some(change);
+        self.ap_take_change();
+        if let Some(g) = self.game.as_mut() {
+            g.ap_live = false;
+        }
+        self.ap_link(host);
+    }
+
+    /// The tab's change goes into the client.  The save takes it once the
+    /// room has accepted it (`ap_connected`).
+    fn ap_take_change(&mut self) {
+        let Some(change) = self.pending.take() else { return };
+        let bare = self.game.is_none();
+        let Some(c) = self.ap.as_mut() else { return };
+        if !change.room.is_empty() {
+            // a port alone is a room of the host the game has
+            c.room.room = match change.room.parse::<u16>() {
+                Ok(port) => {
+                    let host = c.room.room.rsplit_once(':').map(|(h, _)| h).unwrap_or("archipelago.gg");
+                    format!("{host}:{port}")
+                }
+                Err(_) => change.room,
+            };
+        }
+        if !change.password.is_empty() {
+            c.room.password = change.password;
+        }
+        if bare {
+            // never connected: any slot and seed
+            c.room.seed.clear();
+        }
+        c.told = false;
+        c.tries = 0;
+        if !change.slot.is_empty() && change.slot != c.room.slot {
+            if bare {
+                c.room.slot = change.slot;
+            } else {
+                self.say(TITLE, "This save keeps its slot.\nStart a new game for another one.".into());
+            }
         }
     }
 
     /// Each frame: link again when it is time.
     pub fn ap_tick(&mut self, host: &mut dyn Host) {
+        let bare = self.game.is_none();
         let Some(c) = self.ap.as_mut() else { return };
         if c.phase == Phase::Waiting {
             if c.retry > 0 {
                 c.retry -= 1;
             } else {
                 self.ap_link(host);
+            }
+        } else if matches!(c.phase, Phase::Linking | Phase::Connecting) {
+            // no answer, and no end of the link either
+            if c.retry > 0 {
+                c.retry -= 1;
+            } else {
+                self.ap_closed(host);
+            }
+        } else if c.phase == Phase::Stopped && bare {
+            if c.retry > 0 {
+                c.retry -= 1;
+            } else {
+                c.retry = LINK_FRAMES;
+                let text = c.refusal.clone();
+                self.say(TITLE, text);
             }
         }
     }
@@ -271,8 +429,11 @@ impl Mod {
         if let Some(game) = c.asked.take() {
             host.log(&format!("arkhipelagos: the link closed while {game}'s names came; not asking again"));
             c.skip.insert(game);
+            // the mod's own doing, over in 30 seconds: not shown
+            c.told = true;
         }
         c.asking.clear();
+        self.ap_tell(host, "Connection lost", "Connection lost. Your checks are kept. Trying again.");
     }
 
     /// The event `ap`.
@@ -299,7 +460,7 @@ impl Mod {
                     self.ap_command(host, cmd);
                 }
             }
-            ERROR => host.log(&format!("arkhipelagos: Archipelago link: {}", String::from_utf8_lossy(body))),
+            ERROR => self.ap_error(host, &String::from_utf8_lossy(body)),
             CLOSED => self.ap_closed(host),
             _ => {}
         }
@@ -311,23 +472,32 @@ impl Mod {
             "Connected" => {
                 if let Err(e) = self.ap_connected(host, cmd) {
                     host.log(&format!("arkhipelagos: Connected: {e}"));
-                    if let Some(c) = self.ap.as_mut() {
-                        c.phase = Phase::Stopped;
-                    }
+                    self.ap_refused(host, "Room data not usable", &format!("This room can't be played: {e}"));
                 }
             }
             "ConnectionRefused" => {
                 host.log(&format!("arkhipelagos: the room refused the slot: {}", cmd["errors"]));
-                if let Some(c) = self.ap.as_mut() {
-                    c.phase = Phase::Stopped;
-                }
+                let slot = self.ap.as_ref().map(|c| label_text(&c.room.slot, 24)).unwrap_or_default();
+                let has = |e: &str| cmd["errors"].as_array().is_some_and(|a| a.iter().any(|x| x == e));
+                let (status, text) = if has("InvalidSlot") {
+                    ("Wrong slot name", format!("No slot named {slot} in this room.\n{FIX_IT}"))
+                } else if has("InvalidPassword") {
+                    ("Wrong password", format!("Wrong room password.\n{FIX_IT}"))
+                } else if has("InvalidGame") {
+                    let v = if version_of(&host.game_code()) == "white" { "White" } else { "Black" };
+                    ("Wrong game", format!("{slot} is not a Pokemon {v} slot.\n{FIX_IT}"))
+                } else {
+                    ("Refused by the room", format!("The room refused this game: {}", cmd["errors"]))
+                };
+                self.ap_refused(host, status, &text);
             }
             "ReceivedItems" => self.ap_received(host, cmd),
             "LocationInfo" => self.ap_location_info(host, cmd),
             "DataPackage" => self.ap_data_package(host, cmd),
             "PrintJSON" => {
-                let t = print_text(cmd);
-                host.log(&format!("arkhipelagos: room: {}", t.chars().take(200).collect::<String>()));
+                let t: String = self.ap_text(cmd).chars().take(200).collect();
+                host.log(&format!("arkhipelagos: room: {t}"));
+                self.ap_show_print(cmd, &t);
             }
             "InvalidPacket" => host.log(&format!("arkhipelagos: the room says: {cmd}")),
             _ => {}
@@ -343,7 +513,7 @@ impl Mod {
                 "arkhipelagos: the room at {} plays another seed ({seed}) than this save ({}); not connecting",
                 c.room.room, c.room.seed
             ));
-            c.phase = Phase::Stopped;
+            self.ap_refused(host, "Another multiworld's room", &format!("This room is not this save's multiworld.\n{FIX_IT}"));
             return;
         }
         let connect = json!([{
@@ -353,7 +523,7 @@ impl Mod {
             "name": c.room.slot,
             "uuid": format!("arkhipelagos-{}", c.room.slot),
             "version": {"class": "Version", "major": 0, "minor": 6, "build": 0},
-            "items_handling": ITEMS_HANDLING,
+            "items_handling": if c.room.handling == 0 { ITEMS_HANDLING_OLD } else { c.room.handling },
             "tags": [],
             "slot_data": true,
         }]);
@@ -371,6 +541,10 @@ impl Mod {
         let sd = &cmd["slot_data"];
         if sd["format"].as_str() != Some(SLOT_FORMAT) {
             return Err(format!("the slot's data is not {SLOT_FORMAT} (another game, or an older apworld)"));
+        }
+        if self.game.as_ref().is_some_and(|g| g.state.ap.as_ref().is_some_and(|r| !r.seed.is_empty() && r.player != me)) {
+            // never another slot's world over this save's progress
+            return Err("it gave another slot than this save's".into());
         }
         let mut data: PlayerOut = serde_json::from_value(sd.clone()).map_err(|e| format!("slot data: {e}"))?;
         // the slot's number in this room (slot_data's `slot` is the same)
@@ -402,6 +576,9 @@ impl Mod {
             .unwrap_or_default();
         c.room.player = me;
         c.phase = Phase::Connected;
+        let news = c.told || self.game.is_none();
+        c.told = false;
+        c.tries = 0;
         let room = c.room.clone();
         let seed = room.seed.clone();
         let world = World {
@@ -463,7 +640,63 @@ impl Mod {
             send(host, json!([{"cmd": "LocationScouts", "locations": foreign, "create_as_hint": 0}]));
         }
         self.ap_store_names(host);
+        host.setting_show(STATUS_KEY, "Connected");
+        if news {
+            let slot = self.ap.as_ref().map(|c| label_text(&c.room.slot, 24)).unwrap_or_default();
+            self.say(TITLE, format!("Connected as {slot}."));
+        }
         Ok(())
+    }
+
+    /// A PrintJSON's text, its numbers as names: players, and the items and
+    /// locations of this game (another game's stay "an item", "a location").
+    fn ap_text(&self, cmd: &Value) -> String {
+        let ours = |slot: Option<u64>| {
+            let g = slot.and_then(|s| self.ap.as_ref()?.games.get(&(s as u32)));
+            g.is_some_and(|g| g == GAME_BLACK || g == GAME_WHITE)
+        };
+        let model = self.tracker.as_ref().map(|t| t.model());
+        let part = |p: &Value| -> String {
+            let text = p["text"].as_str().unwrap_or("");
+            let id = text.parse::<u32>().ok();
+            match p["type"].as_str() {
+                Some("player_id") => {
+                    let n = id.and_then(|i| self.game.as_ref()?.names.get(&i));
+                    n.cloned().unwrap_or_else(|| if text == "0" { TITLE.into() } else { text.into() })
+                }
+                Some("item_id") => {
+                    let n = id.filter(|_| ours(p["player"].as_u64())).and_then(|i| {
+                        let m = model?;
+                        m.items.get(*m.item_by_id.get(&i)? as usize).map(|x| x.name.clone())
+                    });
+                    n.unwrap_or_else(|| "an item".into())
+                }
+                Some("location_id") => {
+                    let n = id.filter(|_| ours(p["player"].as_u64()))
+                        .and_then(|i| model?.locs.iter().find(|l| l.id == i).map(|l| l.name.clone()));
+                    n.unwrap_or_else(|| "a location".into())
+                }
+                _ => text.to_string(),
+            }
+        };
+        cmd["data"].as_array().map(|d| d.iter().map(part).collect()).unwrap_or_default()
+    }
+
+    /// The room's lines a player wants to see while playing: chat, goals,
+    /// and hints about this slot that are not found yet.
+    fn ap_show_print(&mut self, cmd: &Value, text: &str) {
+        let me = self.game.as_ref().map(|g| g.slot as u64);
+        let show = match cmd["type"].as_str() {
+            Some("Chat" | "ServerChat" | "Goal") => true,
+            Some("Hint") => {
+                cmd["found"] != true && me.is_some() && (cmd["receiving"].as_u64() == me || cmd["item"]["player"].as_u64() == me)
+            }
+            _ => false,
+        };
+        if show && !text.is_empty() {
+            let t = text.strip_prefix("[Hint]: ").unwrap_or(text).to_string();
+            self.say(if cmd["type"] == "Hint" { "Hint" } else { TITLE }, t);
+        }
     }
 
     fn ap_names_of(&self, host: &mut dyn Host, seed: &str, player: u32) -> Names {

@@ -63,7 +63,7 @@ player file means the same in eidos-only games and in Archipelago.
 | Option | Values | Default |
 |---|---|---|
 | `goal` | `ghetsis`, `champion` | `ghetsis` |
-| `season_control` | `vanilla`, `changeable` | `vanilla` |
+| `season_control` | `vanilla` (`changeable` comes when the mod can set the season) | `vanilla` |
 | `modify_logic` | list of `require_flash`, `require_dowsing` | `[]` |
 | `species_sources` | list of `static`, `evolutions`, `form_change`, `trainers`, `trades` | `['evolutions', 'form_change', 'static', 'trainers']` |
 | `starter_pool` | list of National Dex numbers, 1 to 649 | `[]` |

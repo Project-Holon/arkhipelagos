@@ -44,6 +44,11 @@ fn it_owner(text: &str) -> &str {
 /// The mod file that names the world a new game joins: "<code> <name>".
 pub const JOIN_FILE: &str = "join.txt";
 
+/// The title of the multiworld's pop-ups.
+const MULTIWORLD: &str = "Multiworld";
+/// Pop-ups kept while eidos's own queue is full.
+const POPUPS_MAX: usize = 24;
+
 /// An online world, kept in the save.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct Online {
@@ -137,10 +142,18 @@ pub struct Mod {
     pub next_free: u32,
     /// an Archipelago room this game plays in (`ap`)
     pub ap: Option<crate::ap::Client>,
+    /// the Archipelago tab's change, for the save continued next
+    pub pending: Option<crate::ap::Change>,
     /// eidos's field Tracker for the running game (`tracker`)
     pub tracker: Option<crate::tracker::Tracker>,
     /// the world whose Tracker could not be made (not tried again)
     pub tracker_failed: Option<String>,
+    /// a multiworld whose link ended: frames until it is joined again
+    pub rejoin: Option<u32>,
+    /// joins again since the last one that worked (the wait grows)
+    pub rejoins: u32,
+    /// pop-ups waiting for a place in eidos's queue: (title, text)
+    pub popups: std::collections::VecDeque<(&'static str, String)>,
 }
 
 impl Mod {
@@ -164,6 +177,7 @@ impl Mod {
         host.log(&format!("arkhipelagos: joining world {} as {}", o.code, o.name));
         if !host.world_join(&o.code, &who) {
             host.log("arkhipelagos: the join was not sent (no relay?)");
+            self.say(MULTIWORLD, "No connection to the relay.".into());
         }
         self.by_key = !o.key.is_empty();
         self.next_free = 0;
@@ -180,6 +194,8 @@ impl Mod {
         self.game = None;
         self.creating = None;
         self.tracker_reset();
+        self.links_reset();
+        host.setting_show(crate::ap::STATUS_KEY, "");
         if self.ap.take().is_some() {
             // the room of the game before this one: its link ends
             host.world_leave();
@@ -273,6 +289,8 @@ impl Mod {
     pub fn save_load(&mut self, host: &mut dyn Host) {
         self.joining = None;
         self.tracker_reset();
+        self.links_reset();
+        host.setting_show(crate::ap::STATUS_KEY, "");
         if self.ap.take().is_some() {
             host.world_leave();
         }
@@ -331,10 +349,70 @@ impl Mod {
     /// Tracker.
     pub fn tick(&mut self, host: &mut dyn Host) {
         self.ap_tick(host);
+        self.rejoin_tick(host);
+        while let Some((title, text)) = self.popups.front() {
+            if !host.popup(title, text) {
+                break;
+            }
+            self.popups.pop_front();
+        }
         if let Some(g) = self.game.as_mut() {
             g.tick(host);
         }
         self.tracker_tick(host);
+    }
+
+    /// Queue a pop-up for each line of the text (eidos cuts a pop-up at the
+    /// window's edge; the oldest waiting ones go when there are too many).
+    pub fn say(&mut self, title: &'static str, text: String) {
+        for line in text.lines() {
+            while self.popups.len() >= POPUPS_MAX {
+                self.popups.pop_front();
+            }
+            self.popups.push_back((title, line.to_string()));
+        }
+    }
+
+    /// The multiworld's link ended: join again in 30 seconds, then after
+    /// longer waits (up to 8 minutes) while it does not work.
+    fn world_closed(&mut self, host: &mut dyn Host) {
+        host.log("arkhipelagos: the world link closed; checks are kept and sent on the next join");
+        if !self.game.as_ref().is_some_and(|g| g.state.online.is_some()) {
+            return;
+        }
+        if self.rejoins == 0 {
+            self.say(MULTIWORLD, "Connection lost. Your checks are kept. Trying again.".into());
+        }
+        self.rejoin = Some(crate::ap::RETRY_FRAMES << self.rejoins.min(4));
+        self.rejoins += 1;
+    }
+
+    fn rejoin_tick(&mut self, host: &mut dyn Host) {
+        let Some(left) = self.rejoin else { return };
+        if left > 0 {
+            self.rejoin = Some(left - 1);
+            return;
+        }
+        self.rejoin = None;
+        let Some(mut o) = self.game.as_ref().and_then(|g| g.state.online.clone()) else { return };
+        if let Some(k) = stored_key(host, &o.code, &o.name) {
+            o.key = k;
+        }
+        host.log(&format!("arkhipelagos: joining world {} again", o.code));
+        if host.world_join(&o.code, &o.key) {
+            self.by_key = true;
+            self.next_free = 0;
+            self.joining = Some(o);
+        } else {
+            self.world_closed(host);
+        }
+    }
+
+    /// A new game or a loaded save: nothing of the last game's links stays.
+    fn links_reset(&mut self) {
+        self.rejoin = None;
+        self.rejoins = 0;
+        self.popups.clear();
     }
 
     /// eidos clears the Tracker at a new game and a load: send it again.
@@ -378,8 +456,9 @@ impl Mod {
             match kind {
                 CLOSED => return self.ap_closed(host),
                 ERROR => {
+                    // (the `ap` event gives the ones with it too)
                     if !text.starts_with("ap-") {
-                        host.log(&format!("arkhipelagos: Archipelago link: {text}"));
+                        self.ap_error(host, &text);
                     }
                     return;
                 }
@@ -454,8 +533,11 @@ impl Mod {
                         } else {
                             host.log("arkhipelagos: no free player in this world");
                             self.joining = None;
+                            self.say(MULTIWORLD, "No free place in this world.".into());
                         }
                     }
+                } else if self.rejoins == 0 && (self.joining.is_some() || self.creating.is_some()) {
+                    self.say(MULTIWORLD, format!("Not connected: {text}"));
                 }
             }
             POSITION => {
@@ -470,7 +552,7 @@ impl Mod {
                     host.townmap_marker_clear(p);
                 }
             }
-            CLOSED => host.log("arkhipelagos: the world link closed; checks are kept and sent on the next join"),
+            CLOSED => self.world_closed(host),
             _ => {}
         }
     }
@@ -547,6 +629,11 @@ impl Mod {
             }
         }
         self.joining = None;
+        self.rejoin = None;
+        if self.rejoins > 0 {
+            self.rejoins = 0;
+            self.say(MULTIWORLD, "Connected again.".into());
+        }
         let g = self.game.as_ref().expect("set above");
         let all = all_checks(g, host);
         if !all.is_empty() {

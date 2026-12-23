@@ -558,6 +558,12 @@
    "text": "Items from other players\nare waiting for you.\\c"
   },
   {
+   "id": "share.received_count",
+   "kind": "game",
+   "source": "arkh",
+   "text": "You received {buf:1} items\nfrom other players!\\c"
+  },
+  {
    "id": "share.offline",
    "kind": "game",
    "source": "arkh",

@@ -133,6 +133,11 @@ impl Tracker {
         Ok(Tracker { world: world.to_string(), model, logic, areas, items, sent: None, seen: (usize::MAX, 0), dirty: true, wait: 0 })
     }
 
+    /// The game's items and locations (their names).
+    pub fn model(&self) -> &Model {
+        &self.model
+    }
+
     /// The ids of the items that open locations in this player's game.
     pub fn progression_ids(&self) -> Vec<u32> {
         self.logic.progression.iter().filter_map(|&i| self.model.items[i as usize].id).collect()

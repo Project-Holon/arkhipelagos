@@ -37,6 +37,8 @@ pub const LINE_SCRIPT: u16 = 2816;
 pub const LINE_ENTRY_WORK: u16 = 0x40FD;
 /// 862's text bank in a/0/0/3 (the scripts 2800-2819 use it).
 pub const LINE_BANK: u32 = 283;
+/// More items from others than this waiting: one line says how many.
+pub const RECEIVED_LINES: usize = 3;
 /// Item ids of the world that are not game items.
 pub const BADGE_ITEM: u32 = 0x1000;
 pub const SEASON_ITEM: u32 = 0x1100;
@@ -126,6 +128,14 @@ pub trait Host {
     fn world_create(&mut self, _config_json: &str) -> bool {
         false
     }
+    /// A pop-up at the top right (one-screen interface). False: eight wait.
+    fn popup(&mut self, _title: &str, _text: &str) -> bool {
+        true
+    }
+    /// The text of a `show` row of mod/settings.txt.
+    fn setting_show(&mut self, _key: &str, _text: &str) {}
+    /// Empty a text or password of mod/settings.txt.
+    fn setting_clear(&mut self, _key: &str) {}
     /// Open the Archipelago link (metaxy's bridge) to a room; the answers
     /// come as `ap` events (`ap`, `Mod::on_ap`).
     fn ap_link(&mut self, _room: &str, _slot: &str, _password: &str) -> bool {
@@ -149,8 +159,8 @@ pub fn options_from_settings(host: &mut dyn Host) -> Map<String, Value> {
     let pick = |host: &mut dyn Host, key: &str| host.setting(key).unwrap_or(0);
     let goal = ["ghetsis", "champion"][(pick(host, "arkh.goal") as usize).min(1)];
     o.insert("goal".into(), Value::from(goal));
-    let seasons = ["vanilla", "changeable"][(pick(host, "arkh.seasons") as usize).min(1)];
-    o.insert("season_control".into(), Value::from(seasons));
+    // the mod cannot set the season yet: always the calendar's
+    o.insert("season_control".into(), Value::from("vanilla"));
     let list = |v: &[&str]| Value::from(v.iter().map(|s| Value::from(*s)).collect::<Vec<_>>());
     match pick(host, "arkh.wild") {
         1 => { o.insert("randomize_wild_pokemon".into(), list(&["randomize"])); }
@@ -501,7 +511,12 @@ impl Game {
 
     /// An item another player found for this player (online).
     pub fn receive_from(&mut self, host: &mut dyn Host, item: u32, from: u32) {
-        let name = self.names.get(&from).cloned().unwrap_or_else(|| format!("{from}"));
+        let name = match self.names.get(&from) {
+            Some(n) => n.clone(),
+            // the server itself: /send, and the items a slot starts with
+            None if from == 0 && self.state.ap.is_some() => "Archipelago".into(),
+            None => format!("{from}"),
+        };
         self.state.got.push(item);
         self.take(host, item, Some(Message::Line { id: "share.received", item, name, label: None }));
     }
@@ -585,6 +600,18 @@ impl Game {
         host.script_run(LINE_SCRIPT).is_some()
     }
 
+    /// Many items from others at once (a release, a long time offline):
+    /// one line with their number in place of a line for each.
+    fn fold_received(&mut self) {
+        let sent = |m: &Message| matches!(m, Message::Line { id: "share.received", .. });
+        let n = self.messages.iter().filter(|m| sent(m)).count();
+        if n <= RECEIVED_LINES {
+            return;
+        }
+        self.messages.retain(|m| !sent(m));
+        self.messages.push_back(Message::Line { id: "share.received_count", item: 0, name: n.to_string(), label: None });
+    }
+
     /// Called when the field may be idle (each frame, or after a message
     /// ended): retries the bag, starts the next message.
     pub fn tick(&mut self, host: &mut dyn Host) {
@@ -597,6 +624,7 @@ impl Game {
         if self.showing {
             return;
         }
+        self.fold_received();
         if let Some(m) = self.messages.pop_front() {
             let ran = match &m {
                 Message::Obtained(item, count) => {
