@@ -8,10 +8,16 @@ cartridge with `arkh-apply scripts`, read back with arkh-script, and each
 site in data/world/item_sites.json must now jump to code that loads its key
 into 0x805E, the marker into 0x805F, and sets its flag.
 
+Then the gates (data/script/gates.txt), on every cartridge: a map's people
+and triggers differ from the cartridge's only where the file says so, every
+script they or the map load name exists, the items of `keep` are no longer
+taken, and the new lines come right after the end of their text file.
+
 usage: python tools/check_apply.py [config.json]   (default: tests/configs/all-random.json)
 """
 import json
 import os
+import struct
 import subprocess
 import sys
 
@@ -20,7 +26,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import carts  # noqa: E402
 import facts  # noqa: E402
-from textcodec import narc_files  # noqa: E402
+from textcodec import decode, narc_files  # noqa: E402
 
 TARGET = os.environ.get("CARGO_TARGET_DIR", os.path.join(ROOT, "target"))
 BIN = os.path.join(TARGET, "release")
@@ -113,6 +119,7 @@ def main():
             print(f"{p['name']} ({p['version']}) {code}: {'ok' if not bad else 'differences'}")
     print("apply matches the world on every cartridge" if not bad else f"{bad} differences")
     bad += check_edits()
+    bad += check_gates()
     sys.exit(1 if bad else 0)
 
 
@@ -238,6 +245,174 @@ def check_edits():
         print(f"{code}: {r.stdout.strip()}; {sum(len(v) for v in want.values())} checks read back")
     print("check edits read back on every cartridge" if not bad else f"{bad} check edit problems")
     return bad
+
+
+def read_events(d):
+    """(signs, people, doors, triggers as rows of u16, load scripts, the rest)"""
+    size, *n = struct.unpack_from("<I4B", d)
+    at, rows = 8, []
+    for count, width in zip(n, (20, 36, 20, 22)):
+        rows.append([struct.unpack_from(f"<{width // 2}H", d, at + i * width) for i in range(count)])
+        at += count * width
+    assert at == size + 4, "row counts and size disagree"
+    load = []
+    while at + 6 <= len(d) and struct.unpack_from("<H", d, at)[0]:
+        load.append(struct.unpack_from("<HH", d, at))
+        at += 6
+    return rows, load, d[at:]
+
+
+PERSON = {"sprite": 1, "move": 2, "flag": 4, "script": 5, "dir": 6, "lx": 10, "lz": 11, "x": 14, "z": 15, "y": 17}
+TRIGGER = {"script": 0, "value": 1, "work": 2, "x": 5, "z": 6, "w": 7, "h": 8, "y": 9}
+
+
+def split(words):
+    out = [[]]
+    for w in words:
+        if w == "/":
+            out.append([])
+        else:
+            out[-1].append(w)
+    return out
+
+
+def places(cmds, seq):
+    """Where a member's commands hold a sequence (* is any number)."""
+    def same(c, w):
+        return c[0] == w[0] and len(c) == len(w) and all(b == "*" or int(a, 0) == int(b, 0) for a, b in zip(c[1:], w[1:]))
+    return [i for i in range(len(cmds) - len(seq) + 1) if all(same(c, w) for c, w in zip(cmds[i:], seq))]
+
+
+def read_gates():
+    out, code = [], False
+    for line in open(os.path.join(ROOT, "data", "script", "gates.txt"), encoding="utf-8"):
+        w = line.split(";")[0].split() if not code else line.split()
+        if code:
+            code = w not in (["end", "script"], ["end", "at"])
+            if code and out[-1]["inside"]:
+                out[-1]["change"][-1][3].append(w)
+            elif code:
+                out[-1]["code"].append(w)
+        elif w and w[0] == "gate":
+            out.append({"name": w[1], "npc": {}, "trigger": {}, "load": [], "line": [], "keep": [], "script": [], "change": [], "code": []})
+        elif w and w[0] in ("npc", "trigger"):
+            out[-1][w[0]][int(w[1])] = w[2:]
+        elif w and w[0] == "script":
+            out[-1]["script"].append(w[1])
+            code, out[-1]["inside"] = True, False
+        elif w and w[0] == "swap":
+            i = w.index("=>")
+            out[-1]["change"].append((int(w[1]), int(w[2]), split(w[3:i]), split(w[i + 1:]), "swap"))
+        elif w and w[0] == "at":
+            out[-1]["change"].append((int(w[1]), int(w[2]), split(w[3:]), [], "at"))
+            code, out[-1]["inside"] = True, True
+        elif w and w[0] in ("load", "line", "itemname", "keep", "item"):
+            out[-1].setdefault(w[0], []).append(w[1:])
+        elif w:
+            out[-1][w[0]] = int(w[1])
+    return out
+
+
+def check_gates():
+    gates = read_gates()
+    C = carts.load()
+    total = 0
+    for code in carts.CODES:
+        fam = "ja" if code.endswith("J") else "eu"
+        bad = []
+        data, out = C[code]["data"], os.path.join(ROOT, "out", "apply-scripts", code)
+        old, new = narc_files(f"{data}/a/1/2/5"), narc_files(f"{out}/a/1/2/5")
+        scripts_old, scripts_new = narc_files(f"{data}/a/0/5/7"), narc_files(f"{out}/a/0/5/7")
+        text = narc_files(f"{data}/a/0/0/3")
+
+        def count(d):
+            """Entries of a script member: a u32 table up to 0xFD13."""
+            n = 0
+            while struct.unpack_from("<H", d, 4 * n)[0] != 0xFD13:
+                n += 1
+            return n
+
+        want = {g["events"] for g in gates if g["npc"] or g["trigger"] or g["load"]}
+        got = {i for i, (a, b) in enumerate(zip(old, new)) if a != b}
+        if got != want or len(old) != len(new):
+            bad.append(f"events members {sorted(got ^ want)}")
+        used = {}  # text file -> new entries
+        added = {}  # member -> scripts added
+        numbers = {}  # gate -> its scripts' numbers
+        for g in gates:
+            m = g.get("scripts")
+            base = count(scripts_old[m]) + added.get(m, 0) if m is not None else 0
+            numbers[g["name"]] = {s: base + i + 1 for i, s in enumerate(g["script"])}
+            if m is not None:
+                added[m] = added.get(m, 0) + len(g["script"])
+            for entry, _ in g["line"] + g.get("itemname", []):
+                used.setdefault(g["text"], []).append(int(entry))
+            for member, item in g["keep"]:
+                cmds, _ = dis(code, os.path.join(out, "a", "0", "5", "7"), member)
+                if any(c[0] == "SCRCMD_RemoveItem" and int(c[1], 0) == int(item, 0) for c in cmds):
+                    # The command may stay in the file; it must be jumped over.
+                    bad.append(f"{member} still takes {item}")
+        for g in gates:
+            for member, n, was, now, how in g["change"]:
+                a, la = dis(code, f"{data}/a/0/5/7", member)
+                b, lb = dis(code, os.path.join(out, "a", "0", "5", "7"), member)
+                at = places(a, was)
+                if len(at) != n:
+                    bad.append(f"{g['name']}: {was[0]} at {len(at)} places of {member}")
+                # the commands gates.txt adds may be the old ones again
+                if how == "at":
+                    mine = [now] * n + [x["code"] for x in gates if x.get("scripts") == member]
+                    left = len(places(b, was)) > sum(len(places([c for c in m if c], was)) for m in mine)
+                else:
+                    left = places(b, was)
+                if left:
+                    bad.append(f"{g['name']}: {member} still has {was[0]}")
+                if how == "swap" and len(places(b, now)) < n:
+                    bad.append(f"{g['name']}: {member} misses {now[0]}")
+        for g in gates:
+            if g.get("events") not in want:
+                continue
+            (s0, p0, d0, t0), load0, rest0 = read_events(old[g["events"]])
+            (s1, p1, d1, t1), load1, rest1 = read_events(new[g["events"]])
+            same = [x for x in gates if x.get("events") == g["events"]]
+            if s0 != s1 or d0 != d1 or rest0 != rest1:
+                bad.append(f"{g['name']}: signs, doors or load lists changed")
+            for kind, a, b, fields, width in (("npc", p0, p1, PERSON, 18), ("trigger", t0, t1, TRIGGER, 11)):
+                rows, off = [list(r) for r in a], set()
+                for x in same:
+                    names = numbers[x["name"]]
+                    for i, sets in sorted(x[kind].items()):
+                        if i == len(rows):
+                            rows.append([i if kind == "npc" else 0] + [0] * (width - 1))
+                        if sets == ["off"]:
+                            off.add(i)
+                            continue
+                        for kv in sets:
+                            k, v = kv.split("=")
+                            rows[i][fields[k]] = names[v] if v in names else int(v, 0)
+                            if v in names and not 1 <= names[v] <= count(scripts_new[x["scripts"]]):
+                                bad.append(f"{x['name']}: {kind} {i} runs script {names[v]}")
+                rows = [tuple(r) for i, r in enumerate(rows) if i not in off]
+                if rows != b:
+                    diff = [i for i, (r, q) in enumerate(zip(rows, b)) if r != q]
+                    bad.append(f"{g['name']}: {kind} rows {len(b)}, want {len(rows)}, different {diff}")
+            have = dict(load0)
+            for x in same:
+                have.update((int(kind), numbers[x["name"]][s]) for kind, s in x["load"])
+            if have != dict(load1):
+                bad.append(f"{g['name']}: load scripts {load1}, want {have}")
+        for m, n in added.items():
+            if count(scripts_new[m]) != count(scripts_old[m]) + n:
+                bad.append(f"member {m}: {count(scripts_new[m])} scripts")
+        for f, entries in used.items():
+            for block in decode(text[f]):
+                if sorted(entries) != list(range(len(block), len(block) + len(entries))):
+                    bad.append(f"text {f}: entries {sorted(entries)}, the file has {len(block)}")
+                    break
+        print(f"{code} gates: {'ok' if not bad else ''}{'; '.join(bad)[:1500]}")
+        total += len(bad)
+    print("gates read back on every cartridge" if not total else f"{total} gate problems")
+    return total
 
 
 if __name__ == "__main__":

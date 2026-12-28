@@ -32,6 +32,7 @@
   "nimbasa.later": "Torna quando avrai raggiunto\n{c:3}{place:9}{c:0}.\\c",
   "explorer_kit.ask": "Non puoi ancora proseguire, c'è\ntroppa sabbia!\\c\nUn {c:2}kit da esploratore{c:0} mi aiuterebbe\na toglierla.\\c",
   "explorer_kit.borrow": "Mi presti il tuo kit da esploratore?\\c\nGrazie!\\c",
+  "explorer_kit.done": "La sabbia non c'è più!\nOra puoi proseguire.\\c",
   "silver_wing.ask": "Posso sollevare la sabbia di questa\nstanza se mi porti un'{c:2}{item:482}{c:0}.\\c",
   "silver_wing.found": "Sì, è un'{item:482}!\nAspetta un momento...\\c",
   "nest.blocked": "Un nido di Pokémon blocca la strada.\\c\n{name:113} può aiutarti, ma solo\nse hai la sua {c:2}Medaglia{c:0}.\\c",
@@ -98,7 +99,10 @@
   "menu.connection": "Connessione",
   "menu.pc": "PC portatile",
   "menu.close": "Chiudi",
-  "world.made": "Il tuo mondo è pronto!\nCodice per gli amici: {buf:1}.\\c"
+  "world.made": "Il tuo mondo è pronto!\nCodice per gli amici: {buf:1}.\\c",
+  "evo.offer": "Vendo strumenti per l'evoluzione!\nCostano 1000 l'uno.",
+  "evo.poor": "Non hai abbastanza soldi...",
+  "evo.bye": "Torna quando vuoi!"
  },
  "own_terms": {
   "seasons.spring": "the cartridge writes the season in capitals (PRIMAVERA); a sentence needs the plain word with its article",

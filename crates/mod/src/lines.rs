@@ -41,6 +41,16 @@ pub fn text(code: &[u8; 4], id: &str) -> Option<Vec<String>> {
 /// Line syntax -> units (no end code). `{buf:N}` is replaced by `fill(N)`
 /// when it gives text, else left as the game's buffer code.
 pub fn render(text: &str, fill: &dyn Fn(u32) -> Option<Vec<u16>>) -> Vec<u16> {
+    render_terms(text, fill, &mut |_, _, _| None)
+}
+
+/// As `render`, with the names ({item:N}, {place:N} ...) from the game's own
+/// text: `game(archive, file, entry)`.
+pub fn render_terms(
+    text: &str,
+    fill: &dyn Fn(u32) -> Option<Vec<u16>>,
+    game: &mut dyn FnMut(u32, u32, u32) -> Option<Vec<u16>>,
+) -> Vec<u16> {
     let mut out = Vec::new();
     let mut rest = text;
     while let Some(c) = rest.chars().next() {
@@ -63,7 +73,17 @@ pub fn render(text: &str, fill: &dyn Fn(u32) -> Option<Vec<u16>>) -> Vec<u16> {
                     Some(u) => out.extend(u),
                     None => out.extend([0xF000, 0x0100, 1, n as u16]),
                 },
-                _ => {}
+                _ => {
+                    // the same files as "terms" in lines/en.json
+                    let (archive, file) = match kind {
+                        "item" => (2, 54),
+                        "species" => (2, 70),
+                        "place" => (2, 89),
+                        "badge" => (3, 64),
+                        _ => (2, 0),
+                    };
+                    out.extend(strip(&game(archive, file, n).unwrap_or_default()));
+                }
             }
             rest = r;
         } else {

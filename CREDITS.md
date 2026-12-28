@@ -9,7 +9,12 @@
   (`docs/facts.md`). The species names in `data/world/species_names.json`
   (names of the dexsanity and seensanity checks) come from its pokedex
   (`tools/bwap2names.py`), and the check options take its names and
-  meaning (dexsanity, seensanity, dexcountsanity, trainersanity).
+  meaning (dexsanity, seensanity, dexcountsanity, trainersanity). Where
+  the roadblocks stand, which item each asks for and which story events
+  had to change so places can be done in any order follow its
+  `docs/roadblocks.md` and `docs/rom changes.md` (0.4.5); the scripts in
+  `data/script/gates.txt` are our own, and none of its patch files are
+  used or shipped.
 - **aletheia**, the decompilation of Pokemon Black and White: the
   field-script command table and every handler's arguments come from its
   source and layout data, and so do the record layouts `tools/facts.py`

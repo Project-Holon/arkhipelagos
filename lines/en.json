@@ -222,6 +222,12 @@
    "text": "May I borrow your explorer kit?\\c\nThanks!\\c"
   },
   {
+   "id": "explorer_kit.done",
+   "kind": "game",
+   "source": "arkh",
+   "text": "The sand is gone!\nYou can go on now.\\c"
+  },
+  {
    "id": "silver_wing.ask",
    "kind": "game",
    "source": "bwap a/0/0/3/173 19",
@@ -622,6 +628,24 @@
    "kind": "game",
    "source": "arkh",
    "text": "Your world is ready!\nFriends join with {buf:1}.\\c"
+  },
+  {
+   "id": "evo.offer",
+   "kind": "game",
+   "source": "arkh",
+   "text": "I sell evolution items!\nEach one costs 1000."
+  },
+  {
+   "id": "evo.poor",
+   "kind": "game",
+   "source": "arkh",
+   "text": "You don't have enough money..."
+  },
+  {
+   "id": "evo.bye",
+   "kind": "game",
+   "source": "arkh",
+   "text": "Come back any time!"
   }
  ]
 }

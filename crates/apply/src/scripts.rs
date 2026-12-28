@@ -22,6 +22,8 @@ use arkh_script::edit::{self, cmd, cmd_label, Detour, Replace, RESUME};
 use arkh_script::{Family, Item, Script};
 use serde_json::Value;
 
+use crate::gates;
+
 pub const SCRIPTS: &str = "a/0/5/7";
 pub const MARK: u32 = 0xA4C7;
 pub const KEY_WORK: u32 = 0x805E;
@@ -264,7 +266,7 @@ pub fn members_for(
             expect(&scripts[&m], at, "SCRCMD_WORK_CmdCheckBadge", &[out, badge])?;
             edits.entry(m).or_default().replaces.push(Replace {
                 at,
-                with: cmd("SCRIPT_WORK_CmdCheckEventFlag", &[BADGE_FLAG + badge, out]),
+                with: vec![cmd("SCRIPT_WORK_CmdCheckEventFlag", &[BADGE_FLAG + badge, out])],
             });
         }
     }
@@ -280,7 +282,7 @@ pub fn members_for(
             load(STUDIO, &mut scripts)?;
             let s = &scripts[&STUDIO];
             let at = find(s, 0, "SCRCMD_WORK_CmdGetRandom", &[0x4137, 0x10])?;
-            edits.entry(STUDIO).or_default().replaces.push(Replace { at, with: cmd(LOAD_CONST, &[0x4137, ty]) });
+            edits.entry(STUDIO).or_default().replaces.push(Replace { at, with: vec![cmd(LOAD_CONST, &[0x4137, ty])] });
         }
         if let Some(tm) = w.picks.driftveil_tm {
             let machines: Value = serde_json::from_str(arkh_gen::facts::MACHINES).map_err(|e| e.to_string())?;
@@ -298,6 +300,25 @@ pub fn members_for(
         }
     }
 
+    let gates = gates::gates()?;
+    for g in &gates {
+        if g.scripts != 0 {
+            load(g.scripts, &mut scripts)?;
+            edits.entry(g.scripts).or_default();
+        }
+        for &(m, item) in &g.keep {
+            load(m, &mut scripts)?;
+            keep_item(&scripts[&m], item, edits.entry(m).or_default())
+                .map_err(|e| format!("gate {}, member {m}: {e}", g.name))?;
+        }
+        for (k, c) in g.changes.iter().enumerate() {
+            load(c.member, &mut scripts)?;
+            let e = edits.entry(c.member).or_default();
+            c.edits(&scripts[&c.member], &format!("Ark_{}_{k}_", g.name), &mut e.detours, &mut e.replaces)
+                .map_err(|e| format!("gate {}, member {}: {e}", g.name, c.member))?;
+        }
+    }
+
     let mut out = Vec::new();
     for (m, e) in edits {
         let mut s = scripts.remove(&m).ok_or("lost a member")?;
@@ -308,12 +329,55 @@ pub fn members_for(
         if m == ROUTINES {
             add_message_script(&mut s)?;
         }
+        gates::add_scripts(m, &mut s, family, &gates)?;
         let bytes = arkh_script::assemble(&s, family).map_err(|er| format!("member {m}: {}", er.0))?;
         let changed: Vec<(usize, usize)> = changed.iter().map(|&o| offsets[o]).collect();
         verify(m, family, &orig, &bytes, &changed, entries, s.entries.len())?;
         out.push((m, bytes));
     }
     Ok(out)
+}
+
+/// Every `RemoveItem item` of a member answers "taken" and takes nothing.
+fn keep_item(s: &Script, item: u32, edits: &mut MemberEdits) -> Result<(), String> {
+    let mut found = false;
+    for at in 0..edit::cmd_items(s).len() {
+        match edit::cmd_at(s, at) {
+            Some(("SCRCMD_RemoveItem", a)) if a[0] == item => {
+                let body = vec![cmd(LOAD_CONST, &[a[2], 1]), cmd_label(JUMP, RESUME)];
+                edits.detours.push(Detour {
+                    at,
+                    cover: 1,
+                    body,
+                    resume: Some(at + 1),
+                });
+                found = true;
+            }
+            _ => {}
+        }
+    }
+    found
+        .then_some(())
+        .ok_or(format!("does not take item {item}"))
+}
+
+/// The maps' people and triggers with the gates of gates.rs: the changed
+/// members of a/1/2/5. `get` reads the cartridge's scripts, `get_events`
+/// its events.
+pub fn events(
+    family: Family,
+    get: &dyn Fn(u32) -> Option<Vec<u8>>,
+    get_events: &dyn Fn(u32) -> Option<Vec<u8>>,
+) -> Result<Vec<(u32, Vec<u8>)>, String> {
+    let gates = gates::gates()?;
+    let mut entries = BTreeMap::new();
+    for g in gates.iter().filter(|g| g.scripts != 0) {
+        let d = get(g.scripts).ok_or(format!("member {} missing", g.scripts))?;
+        let s = arkh_script::disassemble(&d, family)
+            .map_err(|e| format!("member {}: {}", g.scripts, e.0))?;
+        entries.insert(g.scripts, s.entries.len());
+    }
+    gates::events(&gates, &entries, get_events)
 }
 
 /// The mod's message script, 862 entry 15 (script 2815): the game's own
@@ -549,7 +613,7 @@ fn species_edits(
             if name == "SCRCMD_PROC_AddMonToPartyDetailed" {
                 nargs[2] = form;
             }
-            reps.push(Replace { at: ord, with: cmd(name, &nargs) });
+            reps.push(Replace { at: ord, with: vec![cmd(name, &nargs)] });
         }
         for o in by_orig.keys() {
             if !found.contains_key(o) {

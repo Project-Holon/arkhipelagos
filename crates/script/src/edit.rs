@@ -3,7 +3,7 @@
 //! - `Detour`: the commands at a place (at least 6 bytes, no label inside)
 //!   become a `Jump` to new code appended at the end, padded with `Nop`;
 //!   the new code may jump back to a resume place (a label is added there).
-//! - `Replace`: one command becomes another of the same size.
+//! - `Replace`: one command becomes others of the same size together.
 //!
 //! Places are command ordinals: the index of a command among the script's
 //! commands as `disassemble` lists them (labels, data and raw bytes are not
@@ -28,7 +28,7 @@ pub struct Detour {
 
 pub struct Replace {
     pub at: usize,
-    pub with: Item,
+    pub with: Vec<Item>,
 }
 
 /// A command item.
@@ -56,6 +56,12 @@ fn size_of(t: &Table, it: &Item) -> Result<usize, Error> {
         Item::Data { bytes, .. } | Item::Raw(bytes) => Ok(bytes.len()),
         Item::Label(_) => Ok(0),
     }
+}
+
+/// Size in bytes of a script's code and data, without the entry table.
+pub fn code_size(s: &Script, family: Family) -> Result<usize, Error> {
+    let t = Table::get(family);
+    s.items.iter().map(|it| size_of(t, it)).sum()
 }
 
 /// The command at an ordinal (for checks before an edit).
@@ -185,10 +191,11 @@ pub fn apply(s: &mut Script, family: Family, detours: Vec<Detour>, replaces: Vec
         if !used.insert(i) {
             return err(format!("command {}: replaced and covered", r.at));
         }
-        if size_of(t, &s.items[i])? != size_of(t, &r.with)? {
+        let size: usize = r.with.iter().map(|it| size_of(t, it)).sum::<Result<_, _>>()?;
+        if size_of(t, &s.items[i])? != size {
             return err(format!("command {}: the new command has another size", r.at));
         }
-        at_index.push((i, vec![r.with]));
+        at_index.push((i, r.with));
     }
     // rebuild the items: replacements in place, resume labels before their command
     let mut repl: std::collections::BTreeMap<usize, Vec<Item>> = at_index.into_iter().collect();

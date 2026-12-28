@@ -27,13 +27,13 @@ cartridge files when the game starts.
 | `crates/script` | field-script disassembler and assembler, all 12 cartridges |
 | `crates/formats` | NARC archives (and later text) |
 | `crates/gen-wasm` | the generator built for wasm32 |
-| `crates/apply` | turns a world's table changes into the player's own game files (no game data shipped), and the check edits of the give scripts |
+| `crates/apply` | turns a world's table changes into the player's own game files (no game data shipped), the check edits of the give scripts, and the roadblocks of `data/script/gates.txt` |
 | `crates/mod` | the eidos mod (wasm): makes a solo world, applies it, turns checks into items |
 | `apworld/arkhipelagos` | the Archipelago world: two games, Pokemon Black and Pokemon White (arkhipelagos), built on the generator's data (`docs/apworld.md`) |
 | `mod` | the mod folder: `eidos_mod.txt` (the wasm file is built into it) |
 | `data/world` | the game's logic: items, regions, connections, events, locations, rules |
 | `data/facts` | the original game's tables as plain numbers (stats, learnsets, encounters, trainers and more) |
-| `data/script` | the field-script command table per language family |
+| `data/script` | the field-script command table per language family, and `gates.txt`: the roadblocks, the evolution item sellers and the story changes the logic needs |
 | `tools` | Python tools that build and check the data from the cartridges |
 | `tests` | test configurations, golden hashes, the check script |
 | `docs` | how each part works, and the design proposals |

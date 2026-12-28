@@ -414,10 +414,30 @@ impl Game {
         for (i, d) in arkh_apply::scripts::members_for(self.family, Some(&ws), &get)? {
             sets.push((scripts, i, d));
         }
+        let events = arkh_apply::gates::EVENTS;
+        let get_events = |i: u32| cell.borrow_mut().member_get(events, i);
+        for (i, d) in arkh_apply::scripts::events(self.family, &get, &get_events)? {
+            sets.push((events, i, d));
+        }
         let host = cell.into_inner();
         for (arc, i, d) in &sets {
             if !host.member_set(arc, *i, d) {
                 return Err(format!("{arc} {i}: the member was not taken"));
+            }
+        }
+        for l in arkh_apply::gates::lines()? {
+            let blocks = match l.id.starts_with("item:") {
+                // the item's name, in as many blocks as any line
+                true => vec![format!("{{{}}}", l.id); lines::text(&self.code, "menu.close").map_or(1, |b| b.len())],
+                false => lines::text(&self.code, l.id).ok_or(format!("no line {}", l.id))?,
+            };
+            for (b, t) in (0..).zip(&blocks) {
+                let units = lines::render_terms(t, &|_| None, &mut |archive, file, entry| {
+                    host.text_get(archive, file, entry, b)
+                });
+                if !host.text_set(l.archive, l.file, l.entry, b, &units) {
+                    return Err(format!("the line {} was not taken", l.id));
+                }
             }
         }
         if let Some(chart) = arkh_apply::type_chart(&p.tables) {

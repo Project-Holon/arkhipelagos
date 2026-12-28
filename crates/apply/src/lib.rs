@@ -6,6 +6,8 @@
 //! The eidos mod calls `members` for each archive and gives the results to
 //! `vfs_member_set`; the type chart goes to `type_chart_set`.
 
+pub mod events;
+pub mod gates;
 pub mod scripts;
 
 use arkh_gen::facts::{EncounterBlock, Move, Personal, Trainer};

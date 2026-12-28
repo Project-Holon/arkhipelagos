@@ -1,0 +1,1615 @@
+; The gates of the Archipelago logic: people and places that ask for a key
+; item or a Badge (the "has_..." rules of data/world/connections.json).
+;
+; Where they stand and what they ask for follow PokemonBWAP 0.4.5's
+; docs/roadblocks.md (CREDITS.md). The scripts are our own; the lines are
+; lines/*.json. crates/apply/src/gates.rs reads this file. Scripts are added
+; after the game's own, and people and triggers are pointed at them. Only
+; swap and at change the game's own script code.
+;
+;   gate NAME
+;   zone Z             the zone's place in a/0/1/2
+;   scripts M          its scripts, member M of a/0/5/7
+;   events E           its people and triggers, member E of a/1/2/5
+;   text F             its lines, file F of a/0/0/3
+;   line N ID          line ID of lines/*.json becomes entry N of the text
+;                      file; #ID in a script is that number
+;   itemname N I       entry N of the text file is the name of item I
+;   item I ID          line ID describes item I in the bag
+;   keep M I           member M's scripts no longer take item I away
+;   swap M N OLD => NEW  in member M, the commands OLD become NEW, which are
+;                      as long, at each of the N places that have them ("/"
+;                      between commands, * any number)
+;   at M N OLD         the commands that follow, up to "end at", run instead
+;                      of OLD, at each of the N places
+;   npc I key=value    change person I, or add it when I is the next free
+;   trigger I key=value, trigger I off
+;   load K SCRIPT      run at map load: 2 before the people are placed,
+;                      4 after; takes the place of the game's own script of
+;                      that kind (go on to it with a jump to @entry:N)
+;   script NAME        the commands follow, up to "end script"
+;
+; @entry:N in a script is the game's own script N of the member (from 1).
+
+gate parcel
+zone 6
+scripts 12
+events 6
+text 11
+item 459 item.parcel.desc
+line 26 parcel.ask
+line 27 parcel.thanks
+npc 6 script=parcel_talk
+trigger 0 script=parcel_stop work=0x40E8 value=0
+trigger 1 off
+script parcel_talk
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRCMD_GetItemQuantity 459 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @ask
+  SCRIPT_WORK_CmdLoadWorkConst 0x40E8 1
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #parcel.thanks 0 0
+  SCRIPT_WORK_CmdJump @close
+ask:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #parcel.ask 0 0
+close:
+  SCRIPT_WORK_CmdWaitKeyAny
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+script parcel_stop
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_FLDMMDL_StartMmdlAnime 6 @notice
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+  SCRCMD_FLDMMDL_StartMmdlAnime 0xFF @look
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRCMD_GetItemQuantity 459 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @ask
+  SCRIPT_WORK_CmdLoadWorkConst 0x40E8 1
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #parcel.thanks 6 0 0
+  SCRCMD_MSGWIN_CmdCloseAllWins
+  SCRIPT_WORK_CmdJump @done
+ask:
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #parcel.ask 6 0 0
+  SCRCMD_MSGWIN_CmdCloseAllWins
+  SCRCMD_FLDMMDL_StartMmdlAnime 6 @front
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+  SCRCMD_FLDMMDL_StartMmdlAnime 0xFF @back
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+done:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+notice:
+  .data movement 4b0001001e000100fe000000
+look:
+  .data movement 03000100fe000000
+front:
+  .data movement 01000100fe000000
+back:
+  .data movement 0d000100fe000000
+end script
+
+gate basement_key
+zone 152
+scripts 304
+events 152
+text 160
+item 476 item.basement_key.desc
+line 60 basement_key.cone_gone
+line 61 basement_key.hint
+npc 7 flag=379
+trigger 4 script=cone_open work=0x40EB value=0 x=38 z=17 w=5 h=5
+trigger 5 script=cone_hint work=0x40EE value=0 x=35 z=24 w=1 h=1
+script cone_open
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRCMD_GetItemQuantity 476 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @none
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRIPT_WORK_CmdSetEventFlag 379
+  SCRIPT_WORK_CmdLoadWorkConst 0x40EB 1
+  SCRCMD_FLDMMDL_DeleteMmdl 7
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #basement_key.cone_gone 0xFF 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+none:
+  SCRIPT_WORK_CmdHalt
+end script
+script cone_hint
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_MSGWIN_CmdInfoSysWinMsg #basement_key.hint 0
+  SCRIPT_WORK_CmdWaitKeyAny
+  SCRCMD_MSGWIN_CmdCloseInfoSysWin
+  SCRIPT_WORK_CmdLoadWorkConst 0x40EE 1
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+
+gate loot_sack
+zone 155
+scripts 310
+events 155
+text 163
+item 429 item.loot_sack.desc
+line 43 loot_sack.ask
+line 44 loot_sack.found
+npc 16 flag=380 script=loot_talk
+npc 17 flag=380 script=loot_talk
+npc 18 flag=380 script=loot_talk
+npc 19 flag=380 script=loot_talk
+npc 20 flag=380 script=loot_talk
+npc 21 flag=380 script=loot_talk
+npc 22 flag=380 script=loot_talk
+npc 23 flag=380 script=loot_talk
+load 2 loot_load
+; with the Nacrene Leader beaten (371) the Grunts are gone as well
+script loot_load
+  SCRIPT_WORK_CmdPushEventFlag 371
+  SCRIPT_WORK_CmdPushConst 1
+  SCRIPT_WORK_CmdCompareStack 1
+  SCRIPT_WORK_CmdIfJump 0xFF @end
+  SCRIPT_WORK_CmdSetEventFlag 380
+end:
+  SCRIPT_WORK_CmdHalt
+end script
+script loot_talk
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRCMD_GetItemQuantity 429 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @ask
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #loot_sack.found 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 0 16 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRIPT_WORK_CmdSetEventFlag 380
+  SCRCMD_FLDMMDL_DeleteMmdl 16
+  SCRCMD_FLDMMDL_DeleteMmdl 17
+  SCRCMD_FLDMMDL_DeleteMmdl 18
+  SCRCMD_FLDMMDL_DeleteMmdl 19
+  SCRCMD_FLDMMDL_DeleteMmdl 20
+  SCRCMD_FLDMMDL_DeleteMmdl 21
+  SCRCMD_FLDMMDL_DeleteMmdl 22
+  SCRCMD_FLDMMDL_DeleteMmdl 23
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 16 0 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRIPT_WORK_CmdJump @done
+ask:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #loot_sack.ask 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+done:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+
+gate dragon_skull
+; Lenora takes the skull back in the game: here the Shadow Triad still asks
+; for it
+keep 310 579
+zone 155
+scripts 310
+events 155
+text 163
+line 45 dragon_skull.ask
+line 46 dragon_skull.leave
+npc 48 sprite=182 script=2000 dir=1 x=70 z=0
+trigger 7 script=triad work=0x40EC value=0 x=71 z=26 w=6 h=1
+script triad
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRIPT_WORK_CmdLoadWorkConst 0x8022 1
+  SCRCMD_FLDMMDL_GetPlayerGridPos 0x8020 0x8021
+  SCRIPT_WORK_CmdSubWork 0x8021 0x8022
+  SCRCMD_FLDMMDL_InitMmdlGridPosition 48 0x8020 0 0x8021 1
+  SCRCMD_GetItemQuantity 579 0x8022
+  SCRIPT_WORK_CmdCompareWorkConst 0x8022 0
+  SCRIPT_WORK_CmdIfJump 1 @ask
+  SCRIPT_WORK_CmdLoadWorkConst 0x40EC 1
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #dragon_skull.leave 48 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_FLDMMDL_InitMmdlGridPosition 48 70 0 0 1
+  SCRIPT_WORK_CmdJump @done
+ask:
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #dragon_skull.ask 48 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_FLDMMDL_InitMmdlGridPosition 48 70 0 0 1
+  SCRCMD_FLDMMDL_StartMmdlAnime 0xFF @back
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+done:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdLoadWorkConst 0x8021 0
+  SCRIPT_WORK_CmdLoadWorkConst 0x8022 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+back:
+  .data movement 0d000100fe000000
+end script
+
+gate explorer_kit
+zone 160
+scripts 320
+events 160
+text 168
+item 428 item.explorer_kit.desc
+line 13 explorer_kit.ask
+line 14 explorer_kit.borrow
+line 15 explorer_kit.done
+npc 2 script=explorer_talk
+trigger 2 script=explorer_stop work=0x40ED value=0
+script explorer_talk
+  SCRIPT_WORK_CmdCompareWorkConst 0x40ED 0
+  SCRIPT_WORK_CmdIfJump 1 @check
+  SCRIPT_WORK_CmdCompareWorkConst 0x409E 0
+  SCRIPT_WORK_CmdIfJump 1 @lent
+  SCRIPT_WORK_CmdJump @entry:5
+lent:
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #explorer_kit.done 2 0 0
+  SCRCMD_MSGWIN_CmdCloseAllWins
+  SCRIPT_WORK_CmdJump @done
+check:
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRCMD_GetItemQuantity 428 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @ask
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #explorer_kit.borrow 2 0 0
+  SCRCMD_MSGWIN_CmdCloseAllWins
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 0 16 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRIPT_WORK_CmdLoadWorkConst 0x40ED 1
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 16 0 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRIPT_WORK_CmdJump @done
+ask:
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #explorer_kit.ask 2 0 0
+  SCRCMD_MSGWIN_CmdCloseAllWins
+done:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+script explorer_stop
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_FLDMMDL_StartMmdlAnime 2 @notice
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+  SCRCMD_FLDMMDL_StartMmdlAnime 0xFF @look
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRCMD_GetItemQuantity 428 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @ask
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #explorer_kit.borrow 2 0 0
+  SCRCMD_MSGWIN_CmdCloseAllWins
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 0 16 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRIPT_WORK_CmdLoadWorkConst 0x40ED 1
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 16 0 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRIPT_WORK_CmdJump @done
+ask:
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #explorer_kit.ask 2 0 0
+  SCRCMD_MSGWIN_CmdCloseAllWins
+  SCRCMD_FLDMMDL_StartMmdlAnime 0xFF @back
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+  SCRCMD_FLDMMDL_StartMmdlAnime 2 @front
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+done:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+notice:
+  .data movement 4b00010023000100fe000000
+look:
+  .data movement 02000100fe000000
+back:
+  .data movement 08000100fe000000
+front:
+  .data movement 00000100fe000000
+end script
+
+gate silver_wing
+zone 165
+scripts 330
+events 165
+text 173
+line 18 silver_wing.ask
+line 19 silver_wing.found
+npc 3 sprite=155 flag=492 script=wing_talk dir=1 x=8 z=9 y=6
+script wing_talk
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRCMD_GetItemQuantity 482 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @ask
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #silver_wing.found 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 0 16 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRCMD_WORK_CmdSetMapReplaceFlag 5 1 1
+  SCRIPT_WORK_CmdSetEventFlag 492
+  SCRCMD_FLDMMDL_DeleteMmdl 3
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 16 0 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRIPT_WORK_CmdJump @done
+ask:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #silver_wing.ask 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+done:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+
+gate machine_part
+zone 326
+scripts 652
+events 326
+text 358
+item 481 item.machine_part.desc
+line 16 machine_part.ask
+line 17 machine_part.found
+npc 8 script=machine_talk
+trigger 0 script=machine_stop work=0x40EF value=0
+load 2 machine_load
+; the worker stands aside once he has the part
+script machine_load
+  SCRIPT_WORK_CmdCompareWorkConst 0x40EF 1
+  SCRIPT_WORK_CmdIfJump 1 @aside
+  SCRIPT_WORK_CmdHalt
+aside:
+  SCRCMD_WORK_CmdSetNpcGridPos 8 1 429 0 565
+  SCRIPT_WORK_CmdHalt
+end script
+script machine_talk
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer
+  SCRIPT_WORK_CmdCompareWorkConst 0x40EF 0
+  SCRIPT_WORK_CmdIfJump 1 @check
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 2 0 0
+  SCRIPT_WORK_CmdWaitKeyAny
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRIPT_WORK_CmdJump @done
+check:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRCMD_GetItemQuantity 481 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @ask
+  SCRIPT_WORK_CmdLoadWorkConst 0x40EF 1
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #machine_part.found 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRIPT_WORK_CmdJump @done
+ask:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #machine_part.ask 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+done:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+script machine_stop
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdLoadWorkConst 0x8021 0
+  SCRCMD_FLDMMDL_GetPlayerGridPos 0x8020 0x8021
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 430
+  SCRIPT_WORK_CmdIfJump 1 @west
+  SCRCMD_FLDMMDL_StartMmdlAnime 8 @notice_east
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+  SCRCMD_FLDMMDL_StartMmdlAnime 0xFF @look_west
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+  SCRIPT_WORK_CmdJump @check
+west:
+  SCRCMD_FLDMMDL_StartMmdlAnime 8 @notice_west
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+  SCRCMD_FLDMMDL_StartMmdlAnime 0xFF @look_east
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+check:
+  SCRCMD_GetItemQuantity 481 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @ask
+  SCRIPT_WORK_CmdLoadWorkConst 0x40EF 1
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #machine_part.found 8 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRIPT_WORK_CmdJump @done
+ask:
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #machine_part.ask 8 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_FLDMMDL_StartMmdlAnime 0xFF @back
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+  SCRCMD_FLDMMDL_StartMmdlAnime 8 @front
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+done:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8021 0
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+notice_west:
+  .data movement 020001004b00010022000100fe000000
+notice_east:
+  .data movement 030001004b00010023000100fe000000
+look_east:
+  .data movement 23000100fe000000
+look_west:
+  .data movement 22000100fe000000
+back:
+  .data movement 0d000100fe000000
+front:
+  .data movement 01000100fe000000
+end script
+
+gate tidal_bell_route5
+zone 329
+scripts 658
+events 329
+text 361
+item 503 item.tidal_bell.desc
+line 53 tidal_bell.no
+line 54 tidal_bell.yes
+trigger 1 script=bell_guard work=0x40E9 value=0
+script bell_guard
+  SCRCMD_GetItemQuantity 503 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @no
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_FLDMMDL_StartMmdlAnime 15 @front
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+  SCRIPT_WORK_CmdLoadWorkConst 0x40E9 1
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #tidal_bell.yes 15 0 0
+  SCRIPT_WORK_CmdWaitKeyAny
+  SCRCMD_MSGWIN_CmdCloseAllWins
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+no:
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_FLDMMDL_StartMmdlAnime 15 @front
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #tidal_bell.no 15 0 0
+  SCRCMD_MSGWIN_CmdCloseAllWins
+  SCRCMD_FLDMMDL_StartMmdlAnime 0xFF @back
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+front:
+  .data movement 01000100fe000000
+back:
+  .data movement 0f000100fe000000
+end script
+
+gate tidal_bell_driftveil
+zone 96
+scripts 192
+events 96
+text 101
+line 59 tidal_bell.no
+line 60 tidal_bell.yes
+trigger 3 script=bell_guard work=0x40E9 value=0 x=244 z=428 w=1 h=7
+script bell_guard
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_FLDMMDL_StartMmdlAnime 25 @look
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRCMD_GetItemQuantity 503 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @no
+  SCRIPT_WORK_CmdLoadWorkConst 0x40E9 1
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #tidal_bell.yes 25 0 0
+  SCRIPT_WORK_CmdWaitKeyAny
+  SCRCMD_MSGWIN_CmdCloseAllWins
+  SCRIPT_WORK_CmdJump @done
+no:
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #tidal_bell.no 25 0 0
+  SCRCMD_MSGWIN_CmdCloseAllWins
+  SCRCMD_FLDMMDL_StartMmdlAnime 0xFF @back
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+done:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+look:
+  .data movement 00000100fe000000
+back:
+  .data movement 0e000100fe000000
+end script
+
+gate quake_badge
+zone 194
+scripts 388
+events 194
+text 202
+line 8 nest.blocked
+npc 0 script=web_talk
+load 2 web_load
+load 3 web_load
+load 4 web_load
+; the cave's door stays behind the web (as the game does it) until the web
+; is gone (flag 583)
+script web_load
+  SCRIPT_WORK_CmdPushEventFlag 583
+  SCRIPT_WORK_CmdPushConst 0
+  SCRIPT_WORK_CmdCompareStack 1
+  SCRIPT_WORK_CmdIfJump 0xFF @end
+  SCRCMD_WORK_CmdSetConnectGridPos 0 107 1 337
+end:
+  SCRIPT_WORK_CmdHalt
+end script
+script web_talk
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRCMD_WORK_CmdCheckBadge 0x8020 4
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 1
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @clay
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_MSGWIN_CmdInfoSysWinMsg #nest.blocked 2
+  SCRIPT_WORK_CmdWaitKeyAny
+  SCRCMD_MSGWIN_CmdCloseInfoSysWin
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+clay:
+  SCRIPT_WORK_CmdLoadWorkConst 0x409A 1
+  SCRIPT_WORK_CmdJump @entry:1
+end script
+
+gate jet_badge
+zone 198
+scripts 396
+events 198
+text 206
+line 12 jet_badge.need
+line 13 jet_badge.yes
+npc 3 flag=381 script=jet_talk x=141 z=204
+npc 4 sprite=181 script=2000 dir=0 x=141 z=203 y=5
+script jet_talk
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRCMD_WORK_CmdCheckBadge 0x8020 5
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 1
+  SCRIPT_WORK_CmdIfJump 1 @yes
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #jet_badge.need 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRIPT_WORK_CmdJump @done
+yes:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #jet_badge.yes 0 0
+  SCRIPT_WORK_CmdWaitKeyAny
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 0 16 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRIPT_WORK_CmdSetEventFlag 381
+  SCRCMD_FLDMMDL_DeleteMmdl 3
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 16 0 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+done:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+
+gate stones
+keep 556 616
+keep 556 617
+zone 345
+scripts 690
+events 345
+text 377
+line 21 stone.scared
+line 22 stone.ask
+npc 9 flag=382 script=stone_talk dir=3 x=242 z=180
+npc 10 flag=382 script=stone_talk
+npc 13 sprite=98 flag=382 script=stone_talk dir=1 lx=2 lz=2 x=243 z=179
+script stone_talk
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRCMD_GetItemQuantity 616 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 5 @flee
+  SCRCMD_GetItemQuantity 617 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 5 @flee
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #stone.ask 0 0
+  SCRCMD_MSGWIN_CmdCloseAllWins
+  SCRIPT_WORK_CmdJump @done
+flee:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #stone.scared 0 0
+  SCRCMD_MSGWIN_CmdCloseAllWins
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 0 16 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRIPT_WORK_CmdSetEventFlag 382
+  SCRCMD_FLDMMDL_DeleteMmdl 9
+  SCRCMD_FLDMMDL_DeleteMmdl 10
+  SCRCMD_FLDMMDL_DeleteMmdl 13
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 16 0 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+done:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+
+gate red_chain
+zone 348
+scripts 696
+events 348
+text 380
+item 441 item.red_chain.desc
+line 8 red_chain.ask
+line 9 red_chain.found
+line 10 red_chain.gone
+npc 9 flag=383 script=belt_talk
+script belt_talk
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRCMD_GetItemQuantity 441 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @ask
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #red_chain.found 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #red_chain.gone 0 0
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 0 16 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRIPT_WORK_CmdSetEventFlag 383
+  SCRCMD_FLDMMDL_DeleteMmdl 9
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 16 0 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRIPT_WORK_CmdWaitKeyAny
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRIPT_WORK_CmdJump @done
+ask:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #red_chain.ask 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+done:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+
+gate wingull
+; a line of Wingull on the beach: the way on is over the water
+zone 370
+scripts 740
+events 370
+npc 30 sprite=4407 move=2 script=2000 dir=1 x=697 z=244 y=65531
+npc 31 sprite=4407 move=2 script=2000 dir=1 x=698 z=244 y=65531
+npc 32 sprite=4407 move=2 script=2000 dir=1 x=699 z=244 y=65531
+npc 33 sprite=4407 move=2 script=2000 dir=1 x=700 z=244 y=65531
+npc 34 sprite=4407 move=2 script=2000 dir=1 x=701 z=244 y=65531
+npc 35 sprite=4407 move=2 script=2000 dir=1 x=702 z=244 y=65531
+
+gate gb_sounds
+zone 375
+scripts 750
+events 375
+text 407
+line 4 gb_sounds.ask
+line 5 gb_sounds.play
+line 6 gb_sounds.dance
+npc 2 sprite=20 move=2 script=dance_talk dir=0 x=2 z=6
+npc 3 sprite=20 move=2 script=dance_talk dir=0 x=3 z=6
+npc 4 sprite=20 move=2 script=dance_talk dir=0 x=4 z=6
+npc 5 sprite=20 move=2 script=dance_talk dir=0 x=5 z=6
+npc 6 sprite=20 move=2 script=dance_talk dir=0 x=6 z=6
+npc 7 sprite=20 move=2 script=dance_talk dir=0 x=7 z=6
+npc 8 sprite=20 move=2 script=dance_talk dir=0 x=8 z=6
+npc 9 sprite=20 move=2 script=dance_talk dir=0 x=9 z=6
+load 4 dance_load
+script dance_load
+  SCRIPT_WORK_CmdPushEventFlag 493
+  SCRIPT_WORK_CmdPushConst 1
+  SCRIPT_WORK_CmdCompareStack 1
+  SCRIPT_WORK_CmdIfJump 0xFF @end
+  SCRCMD_FLDMMDL_InitMmdlGridPosition 2 2 0 2 0
+  SCRCMD_FLDMMDL_InitMmdlGridPosition 3 7 0 4 0
+  SCRCMD_FLDMMDL_InitMmdlGridPosition 4 6 0 8 0
+  SCRCMD_FLDMMDL_InitMmdlGridPosition 5 9 0 9 0
+  SCRCMD_FLDMMDL_InitMmdlGridPosition 6 3 0 9 0
+  SCRCMD_FLDMMDL_InitMmdlGridPosition 7 2 0 13 0
+  SCRCMD_FLDMMDL_InitMmdlGridPosition 9 8 0 13 0
+end:
+  SCRIPT_WORK_CmdHalt
+end script
+script dance_talk
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer
+  SCRIPT_WORK_CmdPushEventFlag 493
+  SCRIPT_WORK_CmdPushConst 1
+  SCRIPT_WORK_CmdCompareStack 1
+  SCRIPT_WORK_CmdIfJump 0xFF @still
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #gb_sounds.dance 0 0
+  SCRIPT_WORK_CmdWaitKeyAny
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRIPT_WORK_CmdJump @done
+still:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRCMD_GetItemQuantity 502 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @ask
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #gb_sounds.play 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 0 16 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRIPT_WORK_CmdSetEventFlag 493
+  SCRCMD_FLDMMDL_InitMmdlGridPosition 2 2 0 2 0
+  SCRCMD_FLDMMDL_InitMmdlGridPosition 3 7 0 4 0
+  SCRCMD_FLDMMDL_InitMmdlGridPosition 4 6 0 8 0
+  SCRCMD_FLDMMDL_InitMmdlGridPosition 5 9 0 9 0
+  SCRCMD_FLDMMDL_InitMmdlGridPosition 6 3 0 9 0
+  SCRCMD_FLDMMDL_InitMmdlGridPosition 7 2 0 13 0
+  SCRCMD_FLDMMDL_InitMmdlGridPosition 9 8 0 13 0
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 16 0 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRIPT_WORK_CmdJump @done
+ask:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #gb_sounds.ask 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+done:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+
+gate blue_card
+zone 383
+scripts 766
+events 383
+text 415
+item 472 item.blue_card.desc
+line 4 blue_card.ask
+line 5 blue_card.yes
+npc 8 flag=384 script=card_talk x=501 z=431
+npc 12 flag=384 script=card_talk x=501 z=432
+npc 13 sprite=181 script=2000 dir=0 x=502 z=430
+npc 14 sprite=181 script=2000 dir=0 x=502 z=433
+script card_talk
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRCMD_GetItemQuantity 472 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @ask
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #blue_card.yes 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 0 16 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRIPT_WORK_CmdSetEventFlag 384
+  SCRCMD_FLDMMDL_DeleteMmdl 8
+  SCRCMD_FLDMMDL_DeleteMmdl 12
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 16 0 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRIPT_WORK_CmdJump @done
+ask:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #blue_card.ask 0 0
+  SCRIPT_WORK_CmdWaitKeyAny
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+done:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+
+gate oaks_letter
+zone 133
+scripts 266
+events 133
+text 138
+item 452 item.oaks_letter.desc
+line 4 oak_letter.no
+line 5 oak_letter.yes
+npc 0 flag=378 script=letter_talk
+trigger 0 script=letter_west work=0x40EA value=0
+trigger 1 script=letter_east work=0x40EA value=0 x=11 z=3 w=1 h=6
+script letter_talk
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #oak_letter.no 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+script letter_west
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRCMD_GetItemQuantity 452 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @no
+  SCRIPT_WORK_CmdSetEventFlag 378
+  SCRIPT_WORK_CmdLoadWorkConst 0x40EA 1
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #oak_letter.yes 0 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 0 16 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRCMD_FLDMMDL_DeleteMmdl 0
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 16 0 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRIPT_WORK_CmdJump @done
+no:
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #oak_letter.no 0 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_FLDMMDL_StartMmdlAnime 0xFF @back
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+done:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+back:
+  .data movement 0e000100fe000000
+end script
+script letter_east
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_FLDMMDL_StartMmdlAnime 0 @look
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRCMD_GetItemQuantity 452 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @no
+  SCRIPT_WORK_CmdSetEventFlag 378
+  SCRIPT_WORK_CmdLoadWorkConst 0x40EA 1
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #oak_letter.yes 0 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 0 16 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRCMD_FLDMMDL_DeleteMmdl 0
+  SCRCMD_SCREENEFFECTS_StartBrightnessChange 3 16 0 3
+  SCRCMD_SCREENEFFECTS_WaitBrightness
+  SCRIPT_WORK_CmdJump @done
+no:
+  SCRCMD_MSGWIN_CmdBalloonWinMsg 0x400 #oak_letter.no 0 0 0
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_FLDMMDL_StartMmdlAnime 0xFF @back
+  SCRCMD_FLDMMDL_WaitAnimeTasks
+done:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+look:
+  .data movement 23000100fe000000
+back:
+  .data movement 0f000100fe000000
+end script
+
+; The evolution item sellers (the "... evo items" events of data/world/events.json):
+; an evolution item can be had more than once, 1000 each. 0xAF5 is the game's
+; own script that gives the item 0x8000, 0x8001 times, and says so.
+gate seller_castelia
+zone 40
+scripts 80
+events 40
+text 45
+line 15 evo.offer
+line 16 evo.poor
+line 17 evo.bye
+line 18 menu.close
+itemname 19 82
+itemname 20 84
+itemname 21 85
+npc 0 script=evo_shop
+script evo_shop
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer
+  SCRIPT_WORK_CmdLoadWorkConst 0x8010 0
+  SCRIPT_WORK_CmdLoadWorkConst 0x8011 0
+  SCRCMD_MSGWIN_CmdOpenMoneyWin 31 1
+menu:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #evo.offer 0 0
+  SCRCMD_MSGWIN_CmdInitMenuMsgDataMode1 31 5 0 1 0x8010
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:82 0xFFFF 82
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:84 0xFFFF 84
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:85 0xFFFF 85
+  SCRCMD_MSGWIN_CmdAddMenuItem #menu.close 0xFFFF 0
+  SCRCMD_MSGWIN_CmdStartMenu
+  SCRIPT_WORK_CmdCompareWorkConst 0x8010 0
+  SCRIPT_WORK_CmdIfJump 1 @bye
+  SCRIPT_WORK_CmdCompareWorkConst 0x8010 0xFFFE
+  SCRIPT_WORK_CmdIfJump 1 @bye
+  SCRCMD_PROC_CheckMoneyAtLeast 0x8011 1000
+  SCRIPT_WORK_CmdCompareWorkConst 0x8011 1
+  SCRIPT_WORK_CmdIfJump 1 @buy
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #evo.poor 0 0
+  SCRIPT_WORK_CmdWaitKeyAny
+  SCRIPT_WORK_CmdJump @done
+buy:
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_PROC_SubMoney 1000
+  SCRCMD_MSGWIN_CmdUpdateMoneyWin
+  SCRIPT_WORK_CmdPushWorkValue 0x8000
+  SCRIPT_WORK_CmdPushWorkValue 0x8001
+  SCRIPT_WORK_CmdCopyWork 0x8000 0x8010
+  SCRIPT_WORK_CmdLoadWorkValue 0x8001 1
+  SCRIPT_WORK_CmdCallScript 0xAF5
+  SCRIPT_WORK_CmdPopToWork 0x8001
+  SCRIPT_WORK_CmdPopToWork 0x8000
+  SCRIPT_WORK_CmdJump @menu
+bye:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #evo.bye 0 0
+  SCRIPT_WORK_CmdWaitKeyAny
+done:
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_MSGWIN_CmdCloseMoneyWin
+  SCRIPT_WORK_CmdLoadWorkConst 0x8011 0
+  SCRIPT_WORK_CmdLoadWorkConst 0x8010 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+
+gate seller_chargestone
+zone 195
+scripts 390
+events 195
+text 203
+line 40 evo.offer
+line 41 evo.poor
+line 42 evo.bye
+line 43 menu.close
+itemname 44 83
+itemname 45 233
+npc 18 sprite=64 script=evo_shop dir=1 x=38 z=45
+script evo_shop
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer
+  SCRIPT_WORK_CmdLoadWorkConst 0x8010 0
+  SCRIPT_WORK_CmdLoadWorkConst 0x8011 0
+  SCRCMD_MSGWIN_CmdOpenMoneyWin 31 1
+menu:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #evo.offer 0 0
+  SCRCMD_MSGWIN_CmdInitMenuMsgDataMode1 31 5 0 1 0x8010
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:83 0xFFFF 83
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:233 0xFFFF 233
+  SCRCMD_MSGWIN_CmdAddMenuItem #menu.close 0xFFFF 0
+  SCRCMD_MSGWIN_CmdStartMenu
+  SCRIPT_WORK_CmdCompareWorkConst 0x8010 0
+  SCRIPT_WORK_CmdIfJump 1 @bye
+  SCRIPT_WORK_CmdCompareWorkConst 0x8010 0xFFFE
+  SCRIPT_WORK_CmdIfJump 1 @bye
+  SCRCMD_PROC_CheckMoneyAtLeast 0x8011 1000
+  SCRIPT_WORK_CmdCompareWorkConst 0x8011 1
+  SCRIPT_WORK_CmdIfJump 1 @buy
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #evo.poor 0 0
+  SCRIPT_WORK_CmdWaitKeyAny
+  SCRIPT_WORK_CmdJump @done
+buy:
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_PROC_SubMoney 1000
+  SCRCMD_MSGWIN_CmdUpdateMoneyWin
+  SCRIPT_WORK_CmdPushWorkValue 0x8000
+  SCRIPT_WORK_CmdPushWorkValue 0x8001
+  SCRIPT_WORK_CmdCopyWork 0x8000 0x8010
+  SCRIPT_WORK_CmdLoadWorkValue 0x8001 1
+  SCRIPT_WORK_CmdCallScript 0xAF5
+  SCRIPT_WORK_CmdPopToWork 0x8001
+  SCRIPT_WORK_CmdPopToWork 0x8000
+  SCRIPT_WORK_CmdJump @menu
+bye:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #evo.bye 0 0
+  SCRIPT_WORK_CmdWaitKeyAny
+done:
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_MSGWIN_CmdCloseMoneyWin
+  SCRIPT_WORK_CmdLoadWorkConst 0x8011 0
+  SCRIPT_WORK_CmdLoadWorkConst 0x8010 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+
+gate seller_twist
+zone 199
+scripts 398
+events 199
+text 207
+line 4 evo.offer
+line 5 evo.poor
+line 6 evo.bye
+line 7 menu.close
+itemname 8 80
+itemname 9 81
+npc 0 script=evo_shop
+script evo_shop
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer
+  SCRIPT_WORK_CmdLoadWorkConst 0x8010 0
+  SCRIPT_WORK_CmdLoadWorkConst 0x8011 0
+  SCRCMD_MSGWIN_CmdOpenMoneyWin 31 1
+menu:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #evo.offer 0 0
+  SCRCMD_MSGWIN_CmdInitMenuMsgDataMode1 31 5 0 1 0x8010
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:80 0xFFFF 80
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:81 0xFFFF 81
+  SCRCMD_MSGWIN_CmdAddMenuItem #menu.close 0xFFFF 0
+  SCRCMD_MSGWIN_CmdStartMenu
+  SCRIPT_WORK_CmdCompareWorkConst 0x8010 0
+  SCRIPT_WORK_CmdIfJump 1 @bye
+  SCRIPT_WORK_CmdCompareWorkConst 0x8010 0xFFFE
+  SCRIPT_WORK_CmdIfJump 1 @bye
+  SCRCMD_PROC_CheckMoneyAtLeast 0x8011 1000
+  SCRIPT_WORK_CmdCompareWorkConst 0x8011 1
+  SCRIPT_WORK_CmdIfJump 1 @buy
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #evo.poor 0 0
+  SCRIPT_WORK_CmdWaitKeyAny
+  SCRIPT_WORK_CmdJump @done
+buy:
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_PROC_SubMoney 1000
+  SCRCMD_MSGWIN_CmdUpdateMoneyWin
+  SCRIPT_WORK_CmdPushWorkValue 0x8000
+  SCRIPT_WORK_CmdPushWorkValue 0x8001
+  SCRIPT_WORK_CmdCopyWork 0x8000 0x8010
+  SCRIPT_WORK_CmdLoadWorkValue 0x8001 1
+  SCRIPT_WORK_CmdCallScript 0xAF5
+  SCRIPT_WORK_CmdPopToWork 0x8001
+  SCRIPT_WORK_CmdPopToWork 0x8000
+  SCRIPT_WORK_CmdJump @menu
+bye:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #evo.bye 0 0
+  SCRIPT_WORK_CmdWaitKeyAny
+done:
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_MSGWIN_CmdCloseMoneyWin
+  SCRIPT_WORK_CmdLoadWorkConst 0x8011 0
+  SCRIPT_WORK_CmdLoadWorkConst 0x8010 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+
+gate seller_mall
+zone 350
+scripts 700
+events 350
+text 382
+line 23 evo.offer
+line 24 evo.poor
+line 25 evo.bye
+line 26 menu.close
+itemname 27 110
+itemname 28 221
+itemname 29 235
+itemname 30 321
+itemname 31 325
+npc 18 sprite=77 script=evo_shop dir=1 x=8 z=1 y=7
+script evo_shop
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer
+  SCRIPT_WORK_CmdLoadWorkConst 0x8010 0
+  SCRIPT_WORK_CmdLoadWorkConst 0x8011 0
+  SCRCMD_MSGWIN_CmdOpenMoneyWin 31 1
+menu:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #evo.offer 0 0
+  SCRCMD_MSGWIN_CmdInitMenuMsgDataMode1 31 5 0 1 0x8010
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:110 0xFFFF 110
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:221 0xFFFF 221
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:235 0xFFFF 235
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:321 0xFFFF 321
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:325 0xFFFF 325
+  SCRCMD_MSGWIN_CmdAddMenuItem #menu.close 0xFFFF 0
+  SCRCMD_MSGWIN_CmdStartMenu
+  SCRIPT_WORK_CmdCompareWorkConst 0x8010 0
+  SCRIPT_WORK_CmdIfJump 1 @bye
+  SCRIPT_WORK_CmdCompareWorkConst 0x8010 0xFFFE
+  SCRIPT_WORK_CmdIfJump 1 @bye
+  SCRCMD_PROC_CheckMoneyAtLeast 0x8011 1000
+  SCRIPT_WORK_CmdCompareWorkConst 0x8011 1
+  SCRIPT_WORK_CmdIfJump 1 @buy
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #evo.poor 0 0
+  SCRIPT_WORK_CmdWaitKeyAny
+  SCRIPT_WORK_CmdJump @done
+buy:
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_PROC_SubMoney 1000
+  SCRCMD_MSGWIN_CmdUpdateMoneyWin
+  SCRIPT_WORK_CmdPushWorkValue 0x8000
+  SCRIPT_WORK_CmdPushWorkValue 0x8001
+  SCRIPT_WORK_CmdCopyWork 0x8000 0x8010
+  SCRIPT_WORK_CmdLoadWorkValue 0x8001 1
+  SCRIPT_WORK_CmdCallScript 0xAF5
+  SCRIPT_WORK_CmdPopToWork 0x8001
+  SCRIPT_WORK_CmdPopToWork 0x8000
+  SCRIPT_WORK_CmdJump @menu
+bye:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #evo.bye 0 0
+  SCRIPT_WORK_CmdWaitKeyAny
+done:
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_MSGWIN_CmdCloseMoneyWin
+  SCRIPT_WORK_CmdLoadWorkConst 0x8011 0
+  SCRIPT_WORK_CmdLoadWorkConst 0x8010 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+
+gate seller_route10
+zone 355
+scripts 710
+events 355
+text 387
+line 20 evo.offer
+line 21 evo.poor
+line 22 evo.bye
+line 23 menu.close
+itemname 24 107
+itemname 25 108
+itemname 26 109
+npc 19 sprite=32 script=evo_shop dir=3 x=435 z=102 y=80
+script evo_shop
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer
+  SCRIPT_WORK_CmdLoadWorkConst 0x8010 0
+  SCRIPT_WORK_CmdLoadWorkConst 0x8011 0
+  SCRCMD_MSGWIN_CmdOpenMoneyWin 31 1
+menu:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #evo.offer 0 0
+  SCRCMD_MSGWIN_CmdInitMenuMsgDataMode1 31 5 0 1 0x8010
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:107 0xFFFF 107
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:108 0xFFFF 108
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:109 0xFFFF 109
+  SCRCMD_MSGWIN_CmdAddMenuItem #menu.close 0xFFFF 0
+  SCRCMD_MSGWIN_CmdStartMenu
+  SCRIPT_WORK_CmdCompareWorkConst 0x8010 0
+  SCRIPT_WORK_CmdIfJump 1 @bye
+  SCRIPT_WORK_CmdCompareWorkConst 0x8010 0xFFFE
+  SCRIPT_WORK_CmdIfJump 1 @bye
+  SCRCMD_PROC_CheckMoneyAtLeast 0x8011 1000
+  SCRIPT_WORK_CmdCompareWorkConst 0x8011 1
+  SCRIPT_WORK_CmdIfJump 1 @buy
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #evo.poor 0 0
+  SCRIPT_WORK_CmdWaitKeyAny
+  SCRIPT_WORK_CmdJump @done
+buy:
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_PROC_SubMoney 1000
+  SCRCMD_MSGWIN_CmdUpdateMoneyWin
+  SCRIPT_WORK_CmdPushWorkValue 0x8000
+  SCRIPT_WORK_CmdPushWorkValue 0x8001
+  SCRIPT_WORK_CmdCopyWork 0x8000 0x8010
+  SCRIPT_WORK_CmdLoadWorkValue 0x8001 1
+  SCRIPT_WORK_CmdCallScript 0xAF5
+  SCRIPT_WORK_CmdPopToWork 0x8001
+  SCRIPT_WORK_CmdPopToWork 0x8000
+  SCRIPT_WORK_CmdJump @menu
+bye:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #evo.bye 0 0
+  SCRIPT_WORK_CmdWaitKeyAny
+done:
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_MSGWIN_CmdCloseMoneyWin
+  SCRIPT_WORK_CmdLoadWorkConst 0x8011 0
+  SCRIPT_WORK_CmdLoadWorkConst 0x8010 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+
+gate seller_undella
+zone 414
+scripts 828
+events 414
+text 453
+line 48 evo.offer
+line 49 evo.poor
+line 50 evo.bye
+line 51 menu.close
+itemname 52 226
+itemname 53 227
+itemname 54 252
+itemname 55 322
+itemname 56 323
+itemname 57 324
+itemname 58 537
+npc 7 sprite=69 script=evo_shop dir=1 x=4 z=11 y=65534
+script evo_shop
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer
+  SCRIPT_WORK_CmdLoadWorkConst 0x8010 0
+  SCRIPT_WORK_CmdLoadWorkConst 0x8011 0
+  SCRCMD_MSGWIN_CmdOpenMoneyWin 31 1
+menu:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #evo.offer 0 0
+  SCRCMD_MSGWIN_CmdInitMenuMsgDataMode1 31 5 0 1 0x8010
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:226 0xFFFF 226
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:227 0xFFFF 227
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:252 0xFFFF 252
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:322 0xFFFF 322
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:323 0xFFFF 323
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:324 0xFFFF 324
+  SCRCMD_MSGWIN_CmdAddMenuItem #item:537 0xFFFF 537
+  SCRCMD_MSGWIN_CmdAddMenuItem #menu.close 0xFFFF 0
+  SCRCMD_MSGWIN_CmdStartMenu
+  SCRIPT_WORK_CmdCompareWorkConst 0x8010 0
+  SCRIPT_WORK_CmdIfJump 1 @bye
+  SCRIPT_WORK_CmdCompareWorkConst 0x8010 0xFFFE
+  SCRIPT_WORK_CmdIfJump 1 @bye
+  SCRCMD_PROC_CheckMoneyAtLeast 0x8011 1000
+  SCRIPT_WORK_CmdCompareWorkConst 0x8011 1
+  SCRIPT_WORK_CmdIfJump 1 @buy
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #evo.poor 0 0
+  SCRIPT_WORK_CmdWaitKeyAny
+  SCRIPT_WORK_CmdJump @done
+buy:
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_PROC_SubMoney 1000
+  SCRCMD_MSGWIN_CmdUpdateMoneyWin
+  SCRIPT_WORK_CmdPushWorkValue 0x8000
+  SCRIPT_WORK_CmdPushWorkValue 0x8001
+  SCRIPT_WORK_CmdCopyWork 0x8000 0x8010
+  SCRIPT_WORK_CmdLoadWorkValue 0x8001 1
+  SCRIPT_WORK_CmdCallScript 0xAF5
+  SCRIPT_WORK_CmdPopToWork 0x8001
+  SCRIPT_WORK_CmdPopToWork 0x8000
+  SCRIPT_WORK_CmdJump @menu
+bye:
+  SCRCMD_MSGWIN_CmdBalloonWinMsgTarget 0x400 #evo.bye 0 0
+  SCRIPT_WORK_CmdWaitKeyAny
+done:
+  SCRCMD_MSGWIN_CmdCloseTalkWin
+  SCRCMD_MSGWIN_CmdCloseMoneyWin
+  SCRIPT_WORK_CmdLoadWorkConst 0x8011 0
+  SCRIPT_WORK_CmdLoadWorkConst 0x8010 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+
+; Giant Chasm: a rock that hides a claw or a fang each time
+gate seller_chasm
+zone 231
+scripts 462
+events 231
+npc 7 sprite=206 script=evo_rock dir=1 x=13 z=53
+script evo_rock
+  SCRIPT_WORK_CmdCallFieldCommand
+  SCRCMD_PlaySe 0x547
+  SCRIPT_WORK_CmdLoadWorkConst 0x8010 0
+  SCRCMD_WORK_CmdGetRandom 0x8010 2
+  SCRIPT_WORK_CmdPushWorkValue 0x8000
+  SCRIPT_WORK_CmdPushWorkValue 0x8001
+  SCRIPT_WORK_CmdLoadWorkValue 0x8000 326
+  SCRIPT_WORK_CmdLoadWorkValue 0x8001 1
+  SCRIPT_WORK_CmdCompareWorkConst 0x8010 0
+  SCRIPT_WORK_CmdIfJump 1 @give
+  SCRIPT_WORK_CmdLoadWorkValue 0x8000 327
+give:
+  SCRIPT_WORK_CmdCallScript 0xAF5
+  SCRIPT_WORK_CmdPopToWork 0x8001
+  SCRIPT_WORK_CmdPopToWork 0x8000
+  SCRIPT_WORK_CmdLoadWorkConst 0x8010 0
+  SCRIPT_WORK_CmdCallScriptEvent
+  SCRIPT_WORK_CmdPopAllBgm
+  SCRIPT_WORK_CmdHalt
+end script
+
+gate candy_bar
+; one RageCandyBar wakes all five Darmanitan of the Desert Resort
+keep 316 504
+
+; ---- The order of the story ----
+; The logic lets a player do places in any order. The game's own story
+; assumes one order and shuts places or leaves people out in others.
+
+; Desert Resort and the museum both move the counter of Nacrene's own
+; story (0x4092) past its events: their part of it counts in 0x40F0 (1 the
+; stolen skull is known, 2 the museum's people are back), and N in front of
+; the museum has 0x40F5.
+gate story_nacrene
+zone 16
+scripts 32
+events 16
+swap 316 1 SCRIPT_WORK_CmdLoadWorkConst 0x4092 6 => SCRIPT_WORK_CmdLoadWorkConst 0x40F0 1
+swap 32 1 SCRIPT_WORK_CmdLoadWorkConst 0x4092 7 => SCRIPT_WORK_CmdLoadWorkConst 0x40F0 2
+swap 32 1 SCRIPT_WORK_CmdPushWorkValue 0x4092 / SCRIPT_WORK_CmdPushConst 7 => SCRIPT_WORK_CmdPushWorkValue 0x40F0 / SCRIPT_WORK_CmdPushConst 2
+swap 228 1 SCRIPT_WORK_CmdPushWorkValue 0x4092 / SCRIPT_WORK_CmdPushConst 7 => SCRIPT_WORK_CmdPushWorkValue 0x40F0 / SCRIPT_WORK_CmdPushConst 2
+at 32 1 SCRIPT_WORK_CmdLoadWorkConst 0x4092 2
+  SCRIPT_WORK_CmdLoadWorkConst 0x40F5 1
+  SCRIPT_WORK_CmdCompareWorkConst 0x4092 1
+  SCRIPT_WORK_CmdIfJump 2 @done
+  SCRIPT_WORK_CmdLoadWorkConst 0x4092 2
+done:
+end at
+trigger 1 work=0x40F5 value=0
+trigger 2 work=0x40F0 value=1
+load 2 nacrene_load
+; a save from before 0.1.6: N was beaten there, or the counter ran ahead
+script nacrene_load
+  SCRCMD_WORK_CmdCheckTrainerDefeatedFlag 0x41 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 1
+  SCRIPT_WORK_CmdIfJump 5 @counter
+  SCRIPT_WORK_CmdLoadWorkConst 0x40F5 1
+counter:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdCompareWorkConst 0x4092 6
+  SCRIPT_WORK_CmdIfJump 1 @six
+  SCRIPT_WORK_CmdCompareWorkConst 0x4092 7
+  SCRIPT_WORK_CmdIfJump 1 @seven
+  SCRIPT_WORK_CmdJump @entry:17
+six:
+  SCRIPT_WORK_CmdLoadWorkConst 0x40F0 1
+  SCRIPT_WORK_CmdLoadWorkConst 0x4092 5
+  SCRIPT_WORK_CmdJump @entry:17
+seven:
+  SCRIPT_WORK_CmdLoadWorkConst 0x40F0 2
+  SCRIPT_WORK_CmdLoadWorkConst 0x4092 5
+  SCRIPT_WORK_CmdJump @entry:17
+end script
+
+; The Dragon Skull given back stays given back when the museum's story runs
+; after it (0x40F1).
+gate story_pinwheel
+zone 155
+scripts 310
+events 155
+at 310 1 SCRIPT_WORK_CmdLoadWorkConst 0x40AA 4
+  SCRIPT_WORK_CmdLoadWorkConst 0x40AA 4
+  SCRIPT_WORK_CmdLoadWorkConst 0x40F1 1
+end at
+load 4 pinwheel_load
+script pinwheel_load
+  SCRIPT_WORK_CmdCompareWorkConst 0x40AA 4
+  SCRIPT_WORK_CmdIfJump 5 @kept
+  SCRIPT_WORK_CmdLoadWorkConst 0x40F1 1
+kept:
+  SCRIPT_WORK_CmdCompareWorkConst 0x40F1 1
+  SCRIPT_WORK_CmdIfJump 5 @done
+  SCRIPT_WORK_CmdLoadWorkConst 0x408D 3
+  SCRIPT_WORK_CmdLoadWorkConst 0x40AA 4
+  SCRIPT_WORK_CmdLoadWorkConst 0x4092 5
+  SCRIPT_WORK_CmdSetEventFlag 0x228
+done:
+  SCRIPT_WORK_CmdJump @entry:14
+end script
+
+; Beating a Gym Leader no longer counts the Gym's trainers as beaten: each
+; is a check of its own.
+gate story_gym_trainers
+swap 14 6 SCRCMD_WORK_CmdSetTrainerDefeatedFlag * => SCRIPT_WORK_CmdNop / SCRIPT_WORK_CmdNop
+swap 58 4 SCRCMD_WORK_CmdSetTrainerDefeatedFlag * => SCRIPT_WORK_CmdNop / SCRIPT_WORK_CmdNop
+swap 126 2 SCRCMD_WORK_CmdSetTrainerDefeatedFlag * => SCRIPT_WORK_CmdNop / SCRIPT_WORK_CmdNop
+swap 194 5 SCRCMD_WORK_CmdSetTrainerDefeatedFlag * => SCRIPT_WORK_CmdNop / SCRIPT_WORK_CmdNop
+swap 216 5 SCRCMD_WORK_CmdSetTrainerDefeatedFlag * => SCRIPT_WORK_CmdNop / SCRIPT_WORK_CmdNop
+swap 228 6 SCRCMD_WORK_CmdSetTrainerDefeatedFlag * => SCRIPT_WORK_CmdNop / SCRIPT_WORK_CmdNop
+swap 242 2 SCRCMD_WORK_CmdSetTrainerDefeatedFlag 0x109 => SCRIPT_WORK_CmdNop / SCRIPT_WORK_CmdNop
+swap 242 2 SCRCMD_WORK_CmdSetTrainerDefeatedFlag 0x10A => SCRIPT_WORK_CmdNop / SCRIPT_WORK_CmdNop
+swap 242 2 SCRCMD_WORK_CmdSetTrainerDefeatedFlag 0x10B => SCRIPT_WORK_CmdNop / SCRIPT_WORK_CmdNop
+swap 242 2 SCRCMD_WORK_CmdSetTrainerDefeatedFlag 0x10E => SCRIPT_WORK_CmdNop / SCRIPT_WORK_CmdNop
+swap 242 2 SCRCMD_WORK_CmdSetTrainerDefeatedFlag 0x10F => SCRIPT_WORK_CmdNop / SCRIPT_WORK_CmdNop
+swap 242 2 SCRCMD_WORK_CmdSetTrainerDefeatedFlag 0x110 => SCRIPT_WORK_CmdNop / SCRIPT_WORK_CmdNop
+swap 242 2 SCRCMD_WORK_CmdSetTrainerDefeatedFlag 0x113 => SCRIPT_WORK_CmdNop / SCRIPT_WORK_CmdNop
+
+; The people who ask to see a Pokemon of an event take any of its species:
+; the logic only knows species.
+gate story_event_pokemon
+swap 94 2 SCRCMD_EVENT_MON_CmdFindEventMonInParty 0xfb 0x0 0x8020 0x8010 => SCRCMD_PROC_FindPartyMonBySpecies 0xfb 0x8010 0x8020 / SCRIPT_WORK_CmdNop
+swap 478 1 SCRCMD_EVENT_MON_CmdFindEventMonInParty 0x289 0x0 0x8020 0x8010 => SCRCMD_PROC_FindPartyMonBySpecies 0x289 0x8010 0x8020 / SCRIPT_WORK_CmdNop
+swap 770 1 SCRCMD_EVENT_MON_CmdFindEventMonInParty 0xf4 0x0 0x8023 0x8024 => SCRCMD_PROC_FindPartyMonBySpecies 0xf4 0x8024 0x8023 / SCRIPT_WORK_CmdNop
+swap 770 1 SCRCMD_EVENT_MON_CmdFindEventMonInParty 0xf3 0x0 0x8023 0x8025 => SCRCMD_PROC_FindPartyMonBySpecies 0xf3 0x8025 0x8023 / SCRIPT_WORK_CmdNop
+swap 770 1 SCRCMD_EVENT_MON_CmdFindEventMonInParty 0xf5 0x0 0x8023 0x8026 => SCRCMD_PROC_FindPartyMonBySpecies 0xf5 0x8026 0x8023 / SCRIPT_WORK_CmdNop
+swap 770 1 SCRCMD_EVENT_MON_CmdFindEventMonInParty 0xf4 0x0 0x8028 0x8029 => SCRCMD_PROC_FindPartyMonBySpecies 0xf4 0x8029 0x8028 / SCRIPT_WORK_CmdNop
+swap 770 1 SCRCMD_EVENT_MON_CmdFindEventMonInParty 0xf3 0x0 0x8028 0x802a => SCRCMD_PROC_FindPartyMonBySpecies 0xf3 0x802a 0x8028 / SCRIPT_WORK_CmdNop
+swap 770 1 SCRCMD_EVENT_MON_CmdFindEventMonInParty 0xf5 0x0 0x8028 0x802b => SCRCMD_PROC_FindPartyMonBySpecies 0xf5 0x802b 0x8028 / SCRIPT_WORK_CmdNop
+swap 770 1 SCRCMD_EVENT_MON_CmdFindEventMonInParty 0xf4 0x0 0x8030 0x8033 => SCRCMD_PROC_FindPartyMonBySpecies 0xf4 0x8033 0x8030 / SCRIPT_WORK_CmdNop
+swap 770 1 SCRCMD_EVENT_MON_CmdFindEventMonInParty 0xf3 0x0 0x8031 0x8034 => SCRCMD_PROC_FindPartyMonBySpecies 0xf3 0x8034 0x8031 / SCRIPT_WORK_CmdNop
+swap 770 1 SCRCMD_EVENT_MON_CmdFindEventMonInParty 0xf5 0x0 0x8032 0x8035 => SCRCMD_PROC_FindPartyMonBySpecies 0xf5 0x8035 0x8032 / SCRIPT_WORK_CmdNop
+swap 814 1 SCRCMD_EVENT_MON_CmdFindEventMonInParty 0x1ec 0x0 0x8024 0x8025 => SCRCMD_PROC_FindPartyMonBySpecies 0x1ec 0x8025 0x8024 / SCRIPT_WORK_CmdNop
+
+; Musharna in the Dreamyard comes on any day, before the story's end too.
+gate story_musharna
+swap 306 1 SCRIPT_WORK_CmdPushEventFlag 0x960 => SCRIPT_WORK_CmdPushConst 1
+at 306 1 SCRCMD_WORK_CmdGetWeek 0x8020 / SCRIPT_WORK_CmdPushWorkValue 0x8020
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 5
+  SCRIPT_WORK_CmdPushWorkValue 0x8020
+end at
+
+; The Cafe Warehouse's gift on any day, the Royal Unova at any hour.
+gate story_calendar
+at 52 1 SCRCMD_WORK_CmdGetWeek 0x8020 / SCRIPT_WORK_CmdPushWorkValue 0x8020
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 3
+  SCRIPT_WORK_CmdPushWorkValue 0x8020
+end at
+at 78 1 SCRCMD_WORK_CmdGetTimeZone 0x8021 / SCRIPT_WORK_CmdPushWorkValue 0x8021
+  SCRIPT_WORK_CmdLoadWorkConst 0x8021 2
+  SCRIPT_WORK_CmdPushWorkValue 0x8021
+end at
+
+; Route 13's lost letters are items of the world: the counter of the
+; story (0x40D1) follows the bag, and the letters stay in it.
+gate story_grams
+zone 370
+scripts 740
+events 370
+keep 740 0x26F
+keep 740 0x270
+keep 740 0x271
+npc 23 script=gram_talk
+script gram_talk
+  SCRIPT_WORK_CmdPushEventFlag 0x2FA
+  SCRIPT_WORK_CmdPushConst 1
+  SCRIPT_WORK_CmdCompareStack 1
+  SCRIPT_WORK_CmdIfJump 0xFF @count
+  SCRIPT_WORK_CmdJump @entry:5
+count:
+  SCRIPT_WORK_CmdLoadWorkConst 0x40D1 0
+  SCRCMD_GetItemQuantity 0x26F 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @two
+  SCRIPT_WORK_CmdAddWork 0x40D1 1
+two:
+  SCRCMD_GetItemQuantity 0x270 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @three
+  SCRIPT_WORK_CmdAddWork 0x40D1 1
+three:
+  SCRCMD_GetItemQuantity 0x271 0x8020
+  SCRIPT_WORK_CmdCompareWorkConst 0x8020 0
+  SCRIPT_WORK_CmdIfJump 1 @counted
+  SCRIPT_WORK_CmdAddWork 0x40D1 1
+counted:
+  SCRIPT_WORK_CmdLoadWorkConst 0x8020 0
+  SCRIPT_WORK_CmdResetEventFlag 0x140
+  SCRIPT_WORK_CmdCompareWorkConst 0x40D1 0
+  SCRIPT_WORK_CmdIfJump 1 @go
+  SCRIPT_WORK_CmdSetEventFlag 0x140
+  SCRIPT_WORK_CmdPushEventFlag 0x141
+  SCRIPT_WORK_CmdPushConst 0
+  SCRIPT_WORK_CmdCompareStack 1
+  SCRIPT_WORK_CmdIfJump 0xFF @go
+  SCRIPT_WORK_CmdSetEventFlag 0x141
+  SCRIPT_WORK_CmdResetEventFlag 0x2FB
+  SCRCMD_FLDMMDL_AddPartyFollowerMmdl 0x19
+go:
+  SCRIPT_WORK_CmdJump @entry:5
+end script
+
+; People the story hides or takes away for good: they hold checks, so they
+; are always there.
+gate shown_19
+zone 19
+events 19
+npc 0 flag=0
+
+gate shown_63
+zone 63
+events 63
+npc 5 flag=0
+
+gate shown_114
+zone 114
+events 114
+npc 11 flag=0
+
+gate shown_155
+zone 155
+events 155
+npc 5 flag=0
+npc 24 flag=0
+npc 25 flag=0
+
+gate shown_161
+zone 161
+events 161
+npc 0 flag=0
+
+gate shown_162
+zone 162
+events 162
+npc 1 flag=0
+npc 2 flag=0
+
+gate shown_163
+zone 163
+events 163
+npc 2 flag=0
+npc 3 flag=0
+
+gate shown_164
+zone 164
+events 164
+npc 1 flag=0
+npc 2 flag=0
+
+gate shown_196
+zone 196
+events 196
+npc 3 flag=0
+npc 4 flag=0
+npc 5 flag=0
+npc 6 flag=0
+npc 7 flag=0
+npc 10 flag=0
+npc 11 flag=0
+
+gate shown_210
+zone 210
+events 210
+npc 9 flag=0
+npc 10 flag=0
+npc 11 flag=0
+npc 12 flag=0
+npc 14 flag=0
+
+gate shown_235
+zone 235
+events 235
+npc 22 flag=0
+npc 23 flag=0
+npc 24 flag=0
+
+gate shown_236
+zone 236
+events 236
+npc 1 flag=0
+
+gate shown_237
+zone 237
+events 237
+npc 0 flag=0
+
+gate shown_396
+zone 396
+events 396
+npc 0 flag=0
+
+gate shown_411
+zone 411
+events 411
+npc 6 flag=0 x=6
+
+gate shown_415
+zone 415
+events 415
+npc 2 flag=0

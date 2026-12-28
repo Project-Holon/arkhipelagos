@@ -32,6 +32,7 @@
   "nimbasa.later": "Komm wieder, wenn du\n{c:3}{place:9}{c:0} erreicht hast.\\c",
   "explorer_kit.ask": "Du kommst noch nicht weiter, hier\nist zu viel Sand!\\c\nMit einem {c:2}Forscherset{c:0} könnte\nich ihn wegräumen.\\c",
   "explorer_kit.borrow": "Darf ich mir dein Forscherset\nausleihen?\\c\nDanke!\\c",
+  "explorer_kit.done": "Der Sand ist weg!\nDu kannst jetzt weitergehen.\\c",
   "silver_wing.ask": "Ich kann den Sand in diesem Raum\naufwirbeln, wenn du mir einen\\r\n{c:2}{item:482}{c:0} bringst.\\c",
   "silver_wing.found": "Ja, das ist ein {item:482}!\nEinen Moment...\\c",
   "nest.blocked": "Ein Pokémon-Nest versperrt den Weg.\\c\n{name:113} kann helfen, aber nur,\nwenn du seinen {c:2}Orden{c:0} hast.\\c",
@@ -98,7 +99,10 @@
   "menu.connection": "Verbindung",
   "menu.pc": "Mobiler PC",
   "menu.close": "Schließen",
-  "world.made": "Deine Welt ist bereit!\nCode für Freunde: {buf:1}.\\c"
+  "world.made": "Deine Welt ist bereit!\nCode für Freunde: {buf:1}.\\c",
+  "evo.offer": "Ich verkaufe Items zur Entwicklung!\nJedes kostet 1000.",
+  "evo.poor": "Du hast nicht genug Geld...",
+  "evo.bye": "Komm jederzeit wieder!"
  },
  "own_terms": {
   "item.explorer_kit.desc": "the cartridge holds 'Alter Palast'; after 'im' German needs 'Alten Palast', as the game itself writes it (des Alten Palastes)"

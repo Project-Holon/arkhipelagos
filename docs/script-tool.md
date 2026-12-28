@@ -155,6 +155,26 @@ The tool never moves existing bytes. It can:
 - change commands in place (same size);
 - append new code at the end, reached by a new entry or a jump.
 
+## Gates and story edits (`data/script/gates.txt`, `crates/apply/src/gates.rs`)
+
+The logic of `data/world` asks for things the game itself does not: a man who
+wants the Parcel, a boulder that wants the Red Chain. `gates.txt` holds those
+people and places, and the changes to the story's own scripts that let a
+player do places in any order. The head of the file lists its directives.
+
+- A new script is added after the member's own. People, triggers and the map's
+  load scripts are pointed at it. The game's own scripts keep their place.
+- `swap` writes commands over others of the same length. `at` runs a block of
+  commands instead of one, through a detour. Both name how many places must
+  match, and applying fails when a cartridge has another number.
+- The lines are in `lines/*.json`, one file for each language, and go past the
+  end of the game's text files through `text_set`.
+- Works 0x40E8 to 0x40F5 keep what a gate has seen. The game uses none of them.
+
+`arkh-apply` writes the result, and `tools/check_apply.py` (`check_gates`)
+reads it back from the written files with its own reader of `gates.txt`, on
+every cartridge.
+
 ## Text form
 
 ```

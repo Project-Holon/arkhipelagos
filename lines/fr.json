@@ -32,6 +32,7 @@
   "nimbasa.later": "Reviens quand tu auras\natteint {c:3}{place:9}{c:0}.\\c",
   "explorer_kit.ask": "Tu ne peux pas encore passer, il y a\ntrop de sable!\\c\nUn {c:2}kit d'exploration{c:0} m'aiderait\nà le dégager.\\c",
   "explorer_kit.borrow": "Je peux emprunter ton kit\nd'exploration?\\c\nMerci!\\c",
+  "explorer_kit.done": "Il n'y a plus de sable!\nTu peux passer.\\c",
   "silver_wing.ask": "Je peux soulever le sable de cette salle\nsi tu m'apportes une {c:2}{item:482}{c:0}.\\c",
   "silver_wing.found": "Oui, c'est bien une {item:482}!\nUn instant...\\c",
   "nest.blocked": "Un nid de Pokémon bloque le passage.\\c\n{name:113} peut aider, mais seulement\nsi tu as son {c:2}Badge{c:0}.\\c",
@@ -98,6 +99,9 @@
   "menu.connection": "Connexion",
   "menu.pc": "PC portable",
   "menu.close": "Fermer",
-  "world.made": "Ton monde est prêt!\nCode pour tes amis: {buf:1}.\\c"
+  "world.made": "Ton monde est prêt!\nCode pour tes amis: {buf:1}.\\c",
+  "evo.offer": "Je vends des objets d'évolution!\nChacun coûte 1000.",
+  "evo.poor": "Tu n'as pas assez d'argent...",
+  "evo.bye": "Reviens quand tu veux!"
  }
 }

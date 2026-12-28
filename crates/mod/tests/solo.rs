@@ -23,6 +23,7 @@ struct Stub {
     badges: Vec<u32>,
     scripts: Vec<u16>,
     chart: Option<Vec<u8>>,
+    texts: BTreeMap<(u32, u32, u32, u32), Vec<u16>>,
     bag_full: bool,
 }
 
@@ -49,6 +50,10 @@ impl Host for Stub {
     fn type_chart_set(&mut self, chart: &[u8]) -> bool {
         self.chart = Some(chart.to_vec());
         chart.len() == 289
+    }
+    fn text_set(&mut self, archive: u32, file: u32, entry: u32, block: u32, units: &[u16]) -> bool {
+        self.texts.insert((archive, file, entry, block), units.to_vec());
+        true
     }
     fn work_get(&mut self, id: u16) -> Option<u16> {
         Some(*self.works.get(&id).unwrap_or(&0))
@@ -225,6 +230,11 @@ fn apply_to_a_cartridge() {
     assert!(h.set.keys().any(|(a, _)| a == "a/1/6/5"), "the trades");
     assert!(n > scripts, "and the tables");
     assert!(h.chart.is_some(), "the type chart");
+    for l in arkh_apply::gates::lines().unwrap() {
+        let t = h.texts.get(&(l.archive, l.file, l.entry, 0));
+        // this stub has no text to take an item's name from
+        assert!(t.is_some_and(|t| !t.is_empty() || l.id.starts_with("item:")), "{l:?}");
+    }
     // applying again builds on the originals, not on the first apply
     let n2 = g.apply(&mut h).expect("apply again");
     assert_eq!(n, n2);
